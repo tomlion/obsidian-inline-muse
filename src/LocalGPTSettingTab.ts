@@ -11,7 +11,7 @@ import { DEFAULT_SETTINGS } from "defaultSettings";
 import LocalGPT from "./main";
 import type { ActionModelChoice, LocalGPTAction } from "./interfaces";
 import { collectActionModelChoices } from "./actionModels";
-import { waitForAI } from "@obsidian-ai-providers/sdk";
+import { waitForAI } from "./aiClient";
 import {
 	aiProvidersUpgradeMessage,
 	supportsReasoningApi,
@@ -36,6 +36,7 @@ import {
 import { openCommunityActionsModal } from "./settingsCommunityActionsModal";
 import { renderActionsList } from "./settingsActionsList";
 import { renderDiscussionSettingsSection } from "./settingsDiscussionSection";
+import { renderBuiltinProvidersSection } from "./settingsBuiltinProviders";
 
 export class LocalGPTSettingTab extends PluginSettingTab {
 	plugin: LocalGPT;
@@ -68,6 +69,10 @@ export class LocalGPTSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 
 		containerEl.empty();
+
+		renderBuiltinProvidersSection(containerEl, this.plugin, () =>
+			this.display(),
+		);
 
 		try {
 			const aiProvidersWaiter = await waitForAI();

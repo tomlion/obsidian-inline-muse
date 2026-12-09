@@ -1,4 +1,4 @@
-import type { IAIProvider } from "@obsidian-ai-providers/sdk";
+import type { IAIProvider } from "./aiClient";
 import type {
 	LocalGPTAction,
 	LocalGPTSettings,

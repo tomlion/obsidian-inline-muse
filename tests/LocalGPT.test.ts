@@ -1,4 +1,4 @@
-import { waitForAI } from "@obsidian-ai-providers/sdk";
+import { waitForAI } from "../src/aiClient";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LocalGPT from "../src/main";
 import { App, Notice, PluginManifest, TFile } from "obsidian";

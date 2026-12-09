@@ -3,7 +3,7 @@ import type {
 	IAIProvider,
 	IAIProvidersService,
 	IChatMessage,
-} from "@obsidian-ai-providers/sdk";
+} from "./aiClient";
 import type {
 	DiscussionSettings,
 	LocalGPTAction,

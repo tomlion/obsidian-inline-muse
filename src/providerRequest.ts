@@ -1,9 +1,6 @@
 import { resolveActionModel } from "./actionModels";
 import { Notice } from "obsidian";
-import type {
-	IAIProvider,
-	IAIProvidersService,
-} from "@obsidian-ai-providers/sdk";
+import type { IAIProvider, IAIProvidersService } from "./aiClient";
 import { resolveTemperature } from "./temperature";
 import { I18n } from "./i18n";
 import { logger } from "./logger";

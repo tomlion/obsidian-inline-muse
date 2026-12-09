@@ -12,7 +12,8 @@ HTMLElement.prototype.toggleClass = function (cls: string, force?: boolean) {
 	this.classList.toggle(cls, force);
 };
 
-vi.mock("@obsidian-ai-providers/sdk", () => ({
+vi.mock("../src/aiClient", () => ({
+	setBuiltinProvidersSource: vi.fn(),
 	initAI: vi.fn(
 		async (
 			_app?: unknown,

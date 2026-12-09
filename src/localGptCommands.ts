@@ -8,11 +8,8 @@ import { selectProvider, overrideProviderModel } from "./providerRequest";
 import { Editor, Menu } from "obsidian";
 import { CREATIVITY } from "defaultSettings";
 import { getEffectiveCreativityKey } from "./temperature";
-import { waitForAI } from "@obsidian-ai-providers/sdk";
-import type {
-	IAIProvider,
-	IAIProvidersService,
-} from "@obsidian-ai-providers/sdk";
+import { waitForAI } from "./aiClient";
+import type { IAIProvider, IAIProvidersService } from "./aiClient";
 import type LocalGPT from "./main";
 import { I18n } from "./i18n";
 import {

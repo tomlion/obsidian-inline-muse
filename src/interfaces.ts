@@ -21,6 +21,7 @@ export interface DiscussionSettings {
 }
 
 export interface LocalGPTSettings {
+	builtinProviders?: import("./aiClient").IAIProvider[];
 	aiProviders: {
 		main: string | null;
 		embedding: string | null;
@@ -98,10 +99,7 @@ export interface LocalGPTAction {
 	community?: CommunityActionRef;
 }
 
-export type {
-	IAIDocument,
-	IAIProvidersRetrievalResult,
-} from "@obsidian-ai-providers/sdk";
+export type { IAIDocument, IAIProvidersRetrievalResult } from "./aiClient";
 
 export interface FileReference {
 	path: string;

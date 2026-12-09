@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
 	IAIProvider,
 	IAIProvidersService,
-} from "@obsidian-ai-providers/sdk";
+} from "../src/aiClient";
 import { DEFAULT_SETTINGS } from "../src/defaultSettings";
 import type { LocalGPTAction, LocalGPTSettings } from "../src/interfaces";
 import {

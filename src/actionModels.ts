@@ -1,7 +1,4 @@
-import type {
-	IAIProvider,
-	IAIProvidersService,
-} from "@obsidian-ai-providers/sdk";
+import type { IAIProvider, IAIProvidersService } from "./aiClient";
 import type {
 	ActionModelChoice,
 	ActionModelSelection,

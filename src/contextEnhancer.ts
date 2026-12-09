@@ -1,8 +1,5 @@
 import { App, Notice, TFile } from "obsidian";
-import type {
-	IAIProvider,
-	IAIProvidersService,
-} from "@obsidian-ai-providers/sdk";
+import type { IAIProvider, IAIProvidersService } from "./aiClient";
 import { getLinkedFiles, searchDocuments, startProcessing } from "./rag";
 import type { IAIDocument, LocalGPTSettings } from "./interfaces";
 import { I18n } from "./i18n";

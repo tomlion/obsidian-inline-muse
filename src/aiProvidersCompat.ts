@@ -1,8 +1,5 @@
 import { Notice } from "obsidian";
-import {
-	supportsVersion,
-	type IAIProvidersService,
-} from "@obsidian-ai-providers/sdk";
+import { supportsVersion, type IAIProvidersService } from "./aiClient";
 import { I18n } from "./i18n";
 
 /** Soft floor for loading Local GPT against older AI Providers. */

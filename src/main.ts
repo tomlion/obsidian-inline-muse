@@ -22,16 +22,18 @@ import { ensureActionIds } from "./actionUtils";
 import { logger } from "./logger";
 import { I18n } from "./i18n";
 import { fileCache } from "./indexedDB";
-import { initAI, waitForAI } from "@obsidian-ai-providers/sdk";
+import {
+	initAI,
+	setBuiltinProvidersSource,
+	waitForAI,
+	type IAIProvider,
+	type IAIProvidersService,
+} from "./aiClient";
 import {
 	MINIMUM_AI_PROVIDERS_API_VERSION,
 	maybeNoticeAiProvidersUpgrade,
 	supportsReasoningApi,
 } from "./aiProvidersCompat";
-import type {
-	IAIProvider,
-	IAIProvidersService,
-} from "@obsidian-ai-providers/sdk";
 import { ProgressStatusBar } from "./progressStatusBar";
 import { migrateSettings } from "./settingsMigration";
 import {
@@ -64,6 +66,7 @@ export default class LocalGPT extends Plugin {
 	private progressStatusBar!: ProgressStatusBar;
 
 	async onload() {
+		setBuiltinProvidersSource(() => this.settings?.builtinProviders ?? []);
 		initAI(
 			this.app,
 			this,

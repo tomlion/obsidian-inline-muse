@@ -1,5 +1,5 @@
 import { Notice } from "obsidian";
-import { waitForAI } from "@obsidian-ai-providers/sdk";
+import { waitForAI } from "./aiClient";
 import type { LocalGPTSettings } from "./interfaces";
 import { normalizeCreativityForLegacy } from "./temperature";
 import { ensureActionIds } from "./actionUtils";

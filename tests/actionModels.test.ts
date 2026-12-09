@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { actionModelLabel, resolveActionModel } from "../src/actionModels";
 import { rememberActionModel } from "../src/localGptCommands";
 import LocalGPT from "../src/main";
-import type { IAIProvidersService } from "@obsidian-ai-providers/sdk";
+import type { IAIProvidersService } from "../src/aiClient";
 import type { LocalGPTSettings } from "../src/interfaces";
 
 vi.mock("obsidian");

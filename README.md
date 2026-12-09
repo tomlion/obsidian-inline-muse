@@ -2,7 +2,7 @@
 
 Lightweight selection-scoped multi-turn AI discussion, custom context, and inline prose expansion for [Obsidian](https://obsidian.md).
 
-Built on top of [obsidian-local-gpt](https://github.com/pfrankov/obsidian-local-gpt) (MIT) and powered by [AI Providers](https://github.com/pfrankov/obsidian-ai-providers).
+Built on top of [obsidian-local-gpt](https://github.com/pfrankov/obsidian-local-gpt) (MIT) with **built-in multi-provider direct connections** (no companion AI Providers plugin required).
 
 ## Highlights
 
@@ -13,18 +13,17 @@ Built on top of [obsidian-local-gpt](https://github.com/pfrankov/obsidian-local-
   - **Insert as inline annotation** (`〔✍︎ …〕`)
   - **Cherry-pick snippet**: Highlight any sentence inside an AI reply bubble to insert/replace *only* that highlighted excerpt (`Alt/Option + Click` keeps the chat open).
 - **Direct Custom Context (`@` & Pinned Notes)**: Type `@` in the chat box (or click `+ @Context`) to attach any note in your vault directly into the prompt context without requiring an embedding/vector database. Click `📌` on any attached chip to pin it as default context for future sessions.
-- **Full Local GPT Compatibility**: Preserves quick saved actions, Action Palette, and multi-provider support (OpenAI, Anthropic, Gemini, Ollama, OpenRouter, DeepSeek, LM Studio, and more via AI Providers).
+- **100% Standalone Built-in Providers**: Configure OpenAI / OpenAI-compatible endpoints, Anthropic Claude, Google Gemini, OpenRouter, DeepSeek, or local Ollama directly inside **Settings → Inline Muse**—no external companion plugin needed.
 
 ## Installation (via BRAT)
 
-1. Install **[AI Providers](https://obsidian.md/plugins?id=ai-providers)** from Obsidian Community Plugins and configure your preferred model provider(s).
-2. Install **[BRAT](https://obsidian.md/plugins?id=obsidian42-brat)** from Obsidian Community Plugins.
-3. Open **Settings → BRAT → Add Beta plugin**, paste:
+1. Install **[BRAT](https://obsidian.md/plugins?id=obsidian42-brat)** from Obsidian Community Plugins.
+2. Open **Settings → BRAT → Add Beta plugin**, paste:
    ```text
    https://github.com/tomlion/obsidian-inline-muse
    ```
    and click **Add Plugin**.
-4. Enable **Inline Muse** in **Settings → Community plugins**, select your **Main AI Provider** in **Settings → Inline Muse**, and bind a hotkey (e.g., `Cmd+K` / `Ctrl+K`) to **`Inline Muse: Discuss selection (Multi-turn)`**.
+3. Enable **Inline Muse** in **Settings → Community plugins**, add your API key & model under **Settings → Inline Muse → Built-in AI Providers**, and bind a hotkey (e.g., `Cmd+K` / `Ctrl+K`) to **`Inline Muse: Discuss selection (Multi-turn)`**.
 
 ## Development
 

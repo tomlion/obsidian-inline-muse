@@ -1,5 +1,5 @@
 import { beforeEach, it, expect, vi } from "vitest";
-import { waitForAI } from "@obsidian-ai-providers/sdk";
+import { waitForAI } from "../src/aiClient";
 import LocalGPT from "../src/main";
 import {
 	registerLocalGPTCommands,

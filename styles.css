@@ -1,4 +1,3 @@
-@import "@obsidian-ai-providers/sdk/styles.css";
 .local-gpt-settings-separator {
 	margin: 1em 0;
 	height: 1em;
@@ -2068,4 +2067,36 @@
 	max-height: 220px;
 	overflow-y: auto;
 	z-index: 10;
+}
+
+/* Built-in AI Provider Settings Cards */
+.inline-muse-provider-card {
+	margin: var(--size-4-2) 0;
+	padding: var(--size-4-2) var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-secondary);
+}
+
+.inline-muse-provider-card .setting-item {
+	border-top: 1px solid var(--background-modifier-border);
+	padding: var(--size-2-3) 0;
+}
+
+.inline-muse-provider-card .setting-item:first-child {
+	border-top: none;
+	padding-top: 0;
+}
+
+.inline-muse-wide-input {
+	min-width: 240px;
+}
+
+.inline-muse-empty-providers {
+	margin: var(--size-4-2) 0;
+	padding: var(--size-4-3);
+	border: 1px dashed var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
 }

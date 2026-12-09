@@ -1,0 +1,13 @@
+{
+	"id": "inline-muse",
+	"name": "Inline Muse",
+	"version": "1.0.0",
+	"minAppVersion": "0.15.0",
+	"description": "Lightweight inline multi-turn AI discussion, custom context, and prose expansion",
+	"author": "tomlion",
+	"authorUrl": "https://github.com/tomlion",
+	"isDesktopOnly": false,
+	"css": [
+		"styles.css"
+	]
+}

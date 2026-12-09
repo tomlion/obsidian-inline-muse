@@ -117,15 +117,13 @@ export interface IAIProvidersExecuteParamsBase {
 	onProgress?: IAIProvidersTextProgressCallback;
 }
 
-export interface IAIProvidersExecutePromptParams
-	extends IAIProvidersExecuteParamsBase {
+export interface IAIProvidersExecutePromptParams extends IAIProvidersExecuteParamsBase {
 	messages?: never;
 	prompt: string;
 	systemPrompt?: string;
 }
 
-export interface IAIProvidersExecuteMessagesParams
-	extends IAIProvidersExecuteParamsBase {
+export interface IAIProvidersExecuteMessagesParams extends IAIProvidersExecuteParamsBase {
 	messages: IChatMessage[];
 	prompt?: never;
 	systemPrompt?: never;

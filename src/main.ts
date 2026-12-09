@@ -68,7 +68,7 @@ export default class LocalGPT extends Plugin {
 
 	async onload() {
 		setBuiltinProvidersSource(() => this.settings?.builtinProviders ?? []);
-		initAI(
+		await initAI(
 			this.app,
 			this,
 			async () => {

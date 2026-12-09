@@ -1,4 +1,8 @@
-import type { IAIProvider, IAIProvidersExecuteParams, IChatMessage } from "./aiClient";
+import type {
+	IAIProvider,
+	IAIProvidersExecuteParams,
+	IChatMessage,
+} from "./aiClient";
 
 export interface CliStreamAccumulator {
 	thinking: string;
@@ -152,7 +156,9 @@ export function formatPromptForAgyPrint(messages: IChatMessage[]): string {
 		"Respond directly in plain text/Markdown only. Do not invoke any workspace, file, browser, or terminal tools.",
 	];
 	if (systemText) {
-		sections.push(`<system_instructions>\n${systemText}\n</system_instructions>`);
+		sections.push(
+			`<system_instructions>\n${systemText}\n</system_instructions>`,
+		);
 	}
 	const body = formatConversationForClaudeStdin(turns);
 	if (body) {
@@ -286,7 +292,9 @@ export function parseAgyModelsOutput(stdout: string): string[] {
 	for (const rawLine of noAnsi.split(/\r?\n/)) {
 		const segments = rawLine.split("\r");
 		const cleanLine = (segments[segments.length - 1] || "").trim();
-		const match = cleanLine.match(/^([a-z0-9][a-z0-9._-]+)\s{2,}\S/i);
+		const match = cleanLine.match(
+			/^([a-z0-9][a-z0-9._-]+)(?:\t|\s{2,})\S/i,
+		);
 		if (match && !ids.includes(match[1])) {
 			ids.push(match[1]);
 		}
@@ -341,12 +349,18 @@ function runNdjsonProcess(
 		});
 
 		child.on("error", (err) => {
-			options.abortController?.signal.removeEventListener("abort", onAbort);
+			options.abortController?.signal.removeEventListener(
+				"abort",
+				onAbort,
+			);
 			reject(err);
 		});
 
 		child.on("close", (code) => {
-			options.abortController?.signal.removeEventListener("abort", onAbort);
+			options.abortController?.signal.removeEventListener(
+				"abort",
+				onAbort,
+			);
 			if (stdoutBuffer.trim()) {
 				options.onLine(stdoutBuffer);
 			}

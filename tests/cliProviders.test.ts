@@ -63,11 +63,12 @@ describe("cliProviders", () => {
 		);
 	});
 
-	it("parses agy models output and strips spinner frames", () => {
+	it("parses agy models output in both piped tab and TTY column formats", () => {
 		const raw = [
-			"\r⠋ Fetching available models...\rgemini-4-carbon-medium         Gemini 4 Carbon (Medium)",
-			"gemini-4-neon-high             Gemini 4 Neon (High)",
-			"claude-opus-5-5-high           Claude Opus 5.5 (High)",
+			"Fetching available models...",
+			"gemini-4-carbon-medium\tGemini 4 Carbon (Medium)",
+			"\r⠋ Fetching available models...\rgemini-4-neon-high             Gemini 4 Neon (High)",
+			"claude-opus-5-5-high\tClaude Opus 5.5 (High)",
 		].join("\n");
 
 		expect(parseAgyModelsOutput(raw)).toEqual([

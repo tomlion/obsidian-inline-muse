@@ -25,3 +25,8 @@ dist
 obsidian-ai-providers
 .kilocodemodes
 coverage
+.env
+.env.*
+*.pem
+*.key
+*.secret

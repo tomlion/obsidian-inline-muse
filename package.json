@@ -1,6 +1,6 @@
 {
   "name": "obsidian-inline-muse",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Lightweight inline multi-turn AI discussion, custom context, and prose expansion for Obsidian",
   "main": "main.js",
   "scripts": {

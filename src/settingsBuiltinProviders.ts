@@ -100,6 +100,121 @@ async function refreshProviderModels(
 	}
 }
 
+function renderCliOrHttpAuthFields(
+	card: HTMLElement,
+	plugin: LocalGPT,
+	provider: IAIProvider,
+) {
+	const isAgyCli = provider.type === "antigravity-cli";
+	const isClaudeCli = provider.type === "claude-cli";
+	const isCli = isAgyCli || isClaudeCli;
+
+	new Setting(card)
+		.setName(
+			isCli
+				? label("CLI 命令或路径（可选）", "CLI Binary Path (Optional)")
+				: "API Base URL",
+		)
+		.setDesc(
+			isCli
+				? label(
+						"自动查找本机 ~/.local/bin、/opt/homebrew/bin 下的无头 CLI，无需修改",
+						"Auto-discovers CLI in ~/.local/bin, /opt/homebrew/bin, or PATH",
+					)
+				: label(
+						"支持官方地址、自建反代、OneAPI 或本地服务地址",
+						"Official endpoint, custom proxy/relay, or local server URL",
+					),
+		)
+		.addText((text) => {
+			text.inputEl.classList.add("inline-muse-wide-input");
+			text.setPlaceholder(
+				isAgyCli
+					? "agy"
+					: isClaudeCli
+						? "claude"
+						: "https://api.openai.com/v1",
+			)
+				.setValue(provider.url || "")
+				.onChange(async (val) => {
+					provider.url = val.trim();
+					await persistProviderMutation(plugin);
+				});
+		});
+
+	if (isAgyCli) {
+		new Setting(card)
+			.setName(label("订阅认证", "Subscription Auth"))
+			.setDesc(
+				label(
+					"自动通过无头模式复用本机已登录的 Google Antigravity 订阅账号（无需 API Key）",
+					"Reuses your local logged-in Google Antigravity subscription automatically (no API Key needed)",
+				),
+			);
+		return;
+	}
+
+	renderSecretKeyField(card, plugin, provider, isClaudeCli);
+}
+
+function renderSecretKeyField(
+	card: HTMLElement,
+	plugin: LocalGPT,
+	provider: IAIProvider,
+	isClaudeCli: boolean,
+) {
+	let showKey = false;
+	let keyInputEl: HTMLInputElement | null = null;
+	new Setting(card)
+		.setName(
+			isClaudeCli
+				? label(
+						"订阅 OAuth Token（可选）",
+						"Subscription OAuth Token (Optional)",
+					)
+				: "API Key",
+		)
+		.setDesc(
+			isClaudeCli
+				? label(
+						"留空即自动复用本机已登录的 Claude 订阅凭证；也可粘贴 claude setup-token 生成的 Token",
+						"Leave blank to reuse local Claude subscription login, or paste a token from `claude setup-token`",
+					)
+				: "",
+		)
+		.addText((text) => {
+			keyInputEl = text.inputEl;
+			text.inputEl.type = "password";
+			text.inputEl.classList.add("inline-muse-wide-input");
+			text.setPlaceholder(
+				isClaudeCli
+					? label(
+							"留空自动复用本机订阅登录态",
+							"Leave blank to reuse logged-in subscription",
+						)
+					: label(
+							"填入 API Key（本地 Ollama 可留空）",
+							"Paste API Key (optional for local Ollama)",
+						),
+			)
+				.setValue(provider.apiKey || "")
+				.onChange(async (val) => {
+					provider.apiKey = val.trim();
+					await persistProviderMutation(plugin);
+				});
+		})
+		.addButton((btn) =>
+			btn.setButtonText(label("显示", "Show")).onClick(() => {
+				if (!keyInputEl) return;
+				showKey = !showKey;
+				keyInputEl.type = showKey ? "text" : "password";
+				btn.setButtonText(
+					showKey ? label("隐藏", "Hide") : label("显示", "Show"),
+				);
+			}),
+		);
+}
+
 function renderSingleProviderCard(
 	containerEl: HTMLElement,
 	plugin: LocalGPT,
@@ -193,54 +308,7 @@ function renderSingleProviderCard(
 			});
 		});
 
-	new Setting(card)
-		.setName("API Base URL")
-		.setDesc(
-			label(
-				"支持官方地址、自建反代、OneAPI 或本地服务地址",
-				"Official endpoint, custom proxy/relay, or local server URL",
-			),
-		)
-		.addText((text) => {
-			text.inputEl.classList.add("inline-muse-wide-input");
-			text.setPlaceholder("https://api.openai.com/v1")
-				.setValue(provider.url || "")
-				.onChange(async (val) => {
-					provider.url = val.trim();
-					await persistProviderMutation(plugin);
-				});
-		});
-
-	let showKey = false;
-	let keyInputEl: HTMLInputElement | null = null;
-	new Setting(card)
-		.setName("API Key")
-		.addText((text) => {
-			keyInputEl = text.inputEl;
-			text.inputEl.type = "password";
-			text.inputEl.classList.add("inline-muse-wide-input");
-			text.setPlaceholder(
-				label(
-					"填入 API Key（本地 Ollama 可留空）",
-					"Paste API Key (optional for local Ollama)",
-				),
-			)
-				.setValue(provider.apiKey || "")
-				.onChange(async (val) => {
-					provider.apiKey = val.trim();
-					await persistProviderMutation(plugin);
-				});
-		})
-		.addButton((btn) =>
-			btn.setButtonText(label("显示", "Show")).onClick(() => {
-				if (!keyInputEl) return;
-				showKey = !showKey;
-				keyInputEl.type = showKey ? "text" : "password";
-				btn.setButtonText(
-					showKey ? label("隐藏", "Hide") : label("显示", "Show"),
-				);
-			}),
-		);
+	renderCliOrHttpAuthFields(card, plugin, provider);
 
 	const modelSetting = new Setting(card)
 		.setName(label("模型名称 (Model)", "Model"))

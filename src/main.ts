@@ -48,6 +48,7 @@ import {
 	notifyProviderError,
 } from "./providerRequest";
 import { removeThinkingTags } from "./textProcessing";
+import { ensureDefaultSubscriptionProviders } from "./builtinProviders";
 
 type SelectionContextMode = "selection" | "selection-or-document";
 
@@ -465,8 +466,11 @@ export default class LocalGPT extends Plugin {
 		const { actions: actionsWithIds, changed: actionIdsChanged } =
 			ensureActionIds(this.settings.actions || []);
 		this.settings.actions = actionsWithIds;
+		const seededProviders = ensureDefaultSubscriptionProviders(
+			this.settings,
+		);
 
-		if (changed || actionIdsChanged) {
+		if (changed || actionIdsChanged || seededProviders) {
 			await this.saveData(this.settings);
 		}
 	}

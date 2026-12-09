@@ -13,7 +13,10 @@ Built on top of [obsidian-local-gpt](https://github.com/pfrankov/obsidian-local-
   - **Insert as inline annotation** (`〔✍︎ …〕`)
   - **Cherry-pick snippet**: Highlight any sentence inside an AI reply bubble to insert/replace *only* that highlighted excerpt (`Alt/Option + Click` keeps the chat open).
 - **Direct Custom Context (`@` & Pinned Notes)**: Type `@` in the chat box (or click `+ @Context`) to attach any note in your vault directly into the prompt context without requiring an embedding/vector database. Click `📌` on any attached chip to pin it as default context for future sessions.
-- **100% Standalone Built-in Providers**: Configure OpenAI / OpenAI-compatible endpoints, Anthropic Claude, Google Gemini, OpenRouter, DeepSeek, or local Ollama directly inside **Settings → Inline Muse**—no external companion plugin needed.
+- **Zero-API-Key Subscription Support (Desktop)**:
+  - **Google Antigravity Subscription (Headless)**: Spawns `agy` in non-interactive streaming mode (`--output-format=stream-json --mode=plan`), reusing your logged-in Google Antigravity subscription and dynamically listing your subscription models via `agy models`.
+  - **Claude Subscription / Token Reuse**: Spawns `claude -p` in lightweight streaming mode (`--output-format stream-json --safe-mode --tools "" --no-session-persistence`), automatically reusing your local Claude subscription OAuth/Keychain login (or an optional `claude setup-token` OAuth token).
+- **100% Standalone Built-in API Providers**: Also supports direct HTTP SSE connections to OpenAI / OpenAI-compatible endpoints, Anthropic Claude, Google Gemini, OpenRouter, DeepSeek, or local Ollama—no external companion plugin needed.
 
 ## Installation (via BRAT)
 

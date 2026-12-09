@@ -5,6 +5,13 @@ import type {
 	IAIProvidersExecuteParams,
 	IChatMessage,
 } from "./aiClient";
+import type { LocalGPTSettings } from "./interfaces";
+import {
+	executeAntigravityCli,
+	executeClaudeCli,
+	fetchAntigravityCliModels,
+	getClaudeCliModels,
+} from "./cliProviders";
 
 export interface ProviderPreset {
 	type: AIProviderType;
@@ -16,6 +23,22 @@ export interface ProviderPreset {
 }
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
+	{
+		type: "antigravity-cli",
+		label: "Google Antigravity (Subscription Headless)",
+		defaultName: "Antigravity",
+		defaultUrl: "agy",
+		defaultModel: "default",
+		requiresKey: false,
+	},
+	{
+		type: "claude-cli",
+		label: "Claude (Subscription / Token Reuse)",
+		defaultName: "Claude Sub",
+		defaultUrl: "claude",
+		defaultModel: "default",
+		requiresKey: false,
+	},
 	{
 		type: "openai",
 		label: "OpenAI / OpenAI Compatible",
@@ -556,16 +579,63 @@ async function executeGemini(
 	});
 }
 
+export function createDefaultSubscriptionProviders(): IAIProvider[] {
+	return [
+		{
+			id: "builtin-antigravity",
+			name: "Antigravity",
+			type: "antigravity-cli",
+			url: "agy",
+			model: "default",
+		},
+		{
+			id: "builtin-claude-sub",
+			name: "Claude Sub",
+			type: "claude-cli",
+			url: "claude",
+			model: "default",
+		},
+	];
+}
+
+export function ensureDefaultSubscriptionProviders(
+	settings: LocalGPTSettings,
+): boolean {
+	if (Array.isArray(settings.builtinProviders)) {
+		return false;
+	}
+	settings.builtinProviders = createDefaultSubscriptionProviders();
+	if (!settings.aiProviders.main) {
+		settings.aiProviders.main = settings.builtinProviders[0].id;
+	}
+	return true;
+}
+
+function resolveEffectiveModel(
+	provider: IAIProvider,
+	overrideModel?: string,
+): string {
+	const isCli =
+		provider.type === "antigravity-cli" || provider.type === "claude-cli";
+	return (overrideModel || provider.model || (isCli ? "default" : "")).trim();
+}
+
 export async function executeBuiltinProvider(
 	params: IAIProvidersExecuteParams,
 ): Promise<string> {
 	const provider = params.provider;
-	const model = (params.model || provider.model || "").trim();
+	const model = resolveEffectiveModel(provider, params.model);
 	if (!model) {
 		throw new Error(`No model configured for provider "${provider.name}"`);
 	}
 	const messages = normalizeToMessages(params);
 
+	if (provider.type === "antigravity-cli") {
+		return executeAntigravityCli(provider, model, messages, params);
+	}
+	if (provider.type === "claude-cli") {
+		return executeClaudeCli(provider, model, messages, params);
+	}
 	if (provider.type === "anthropic") {
 		return executeAnthropic(provider, model, messages, params);
 	}
@@ -638,6 +708,12 @@ async function fetchOpenAIModels(
 export async function fetchBuiltinProviderModels(
 	provider: IAIProvider,
 ): Promise<string[]> {
+	if (provider.type === "antigravity-cli") {
+		return fetchAntigravityCliModels(provider);
+	}
+	if (provider.type === "claude-cli") {
+		return getClaudeCliModels();
+	}
 	const baseUrl = resolveBaseUrl(provider);
 	if (provider.type === "gemini") {
 		return fetchGeminiModels(baseUrl, provider.apiKey);

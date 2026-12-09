@@ -5,6 +5,8 @@ import {
 } from "./builtinProviders";
 
 export type AIProviderType =
+	| "antigravity-cli"
+	| "claude-cli"
 	| "openai"
 	| "ollama"
 	| "ollama-openwebui"
@@ -115,17 +117,23 @@ export interface IAIProvidersExecuteParamsBase {
 	onProgress?: IAIProvidersTextProgressCallback;
 }
 
+export interface IAIProvidersExecutePromptParams
+	extends IAIProvidersExecuteParamsBase {
+	messages?: never;
+	prompt: string;
+	systemPrompt?: string;
+}
+
+export interface IAIProvidersExecuteMessagesParams
+	extends IAIProvidersExecuteParamsBase {
+	messages: IChatMessage[];
+	prompt?: never;
+	systemPrompt?: never;
+}
+
 export type IAIProvidersExecuteParams =
-	| (IAIProvidersExecuteParamsBase & {
-			messages?: never;
-			prompt: string;
-			systemPrompt?: string;
-	  })
-	| (IAIProvidersExecuteParamsBase & {
-			messages: IChatMessage[];
-			prompt?: never;
-			systemPrompt?: never;
-	  });
+	| IAIProvidersExecutePromptParams
+	| IAIProvidersExecuteMessagesParams;
 
 export interface IAIProvidersService {
 	version: number;

@@ -1,7 +1,6 @@
 import type {
 	ActionPaletteSubmitEvent,
 	CommandReference,
-	CreativityReference,
 	FileReference,
 	ModelReference,
 	ProviderReference,
@@ -13,7 +12,6 @@ export type DropdownItem =
 	| CommandReference
 	| ProviderReference
 	| ModelReference
-	| CreativityReference
 	| SystemPromptReference;
 
 export type DropdownKind =
@@ -22,8 +20,6 @@ export type DropdownKind =
 	| "command"
 	| "provider"
 	| "model"
-	| "reasoning"
-	| "creativity"
 	| "system";
 
 export type SelectionHandler = (

@@ -6,6 +6,7 @@ import {
 	executeBuiltinProvider,
 	fetchBuiltinProviderModels,
 } from "./builtinProviders";
+import { renderRemoteBridgeSection } from "./settingsRemoteBridge";
 
 function isZhLocale(): boolean {
 	try {
@@ -432,6 +433,8 @@ export function renderBuiltinProvidersSection(
 			renderSingleProviderCard(containerEl, plugin, provider, rerender);
 		}
 	}
+
+	renderRemoteBridgeSection(containerEl, plugin, rerender);
 
 	containerEl.createEl("div", { cls: "local-gpt-settings-separator" });
 }

@@ -19,7 +19,7 @@ vi.mock("../src/logger", () => ({
 import { I18n } from "../src/i18n";
 import { logger } from "../src/logger";
 import en from "../src/i18n/en.json";
-import ru from "../src/i18n/ru.json";
+import zh from "../src/i18n/zh.json";
 
 type LocaleKeys = {
 	file: string;
@@ -115,10 +115,10 @@ describe("I18n", () => {
 	});
 
 	it("uses selected language when available", () => {
-		localStorage.setItem("language", "ru");
+		localStorage.setItem("language", "zh");
 
 		expect(I18n.t("commands.actionPalette.placeholder")).toBe(
-			ru.commands.actionPalette.placeholder,
+			zh.commands.actionPalette.placeholder,
 		);
 	});
 
@@ -132,7 +132,7 @@ describe("I18n", () => {
 	});
 
 	it("warns and returns key when translation is missing", () => {
-		localStorage.setItem("language", "ru");
+		localStorage.setItem("language", "zh");
 		const missingKey = "missing.translation.key";
 
 		const result = I18n.t(missingKey);

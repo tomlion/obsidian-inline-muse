@@ -14,6 +14,28 @@ export function renderDiscussionSettingsSection(
 	const current = getDiscussionSettings(plugin.settings);
 
 	new Setting(containerEl)
+		.setName(I18n.t("settings.discussionVaultMode"))
+		.setDesc(I18n.t("settings.discussionVaultModeDesc"))
+		.addDropdown((dropdown) => {
+			dropdown
+				.addOption("off", I18n.t("settings.discussionVaultModeOff"))
+				.addOption("read", I18n.t("settings.discussionVaultModeRead"))
+				.addOption("write", I18n.t("settings.discussionVaultModeWrite"))
+				.setValue(current.vaultAccessMode ?? "read")
+				.onChange(async (value) => {
+					const mode =
+						value === "off" || value === "write" ? value : "read";
+					const latest = getDiscussionSettings(plugin.settings);
+					plugin.settings.discussion = {
+						...latest,
+						vaultAccessMode: mode,
+						vaultResearchEnabled: mode !== "off",
+					};
+					await plugin.saveData(plugin.settings);
+				});
+		});
+
+	new Setting(containerEl)
 		.setName(I18n.t("settings.discussionSystemPrompt"))
 		.setDesc(I18n.t("settings.discussionSystemPromptDesc"))
 		.addTextArea((textarea) => {

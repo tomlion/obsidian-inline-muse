@@ -2,12 +2,7 @@ import { actionModelLabel } from "./actionModels";
 import type { ActionModelSelection } from "./interfaces";
 import { createPaletteFileSource } from "./ui/actionPaletteFiles";
 import type { ProviderLabelParts } from "./ui/actionPaletteOptions";
-import type { ReasoningSelection } from "./interfaces";
-import { getReasoningModes, resolveReasoningEffort } from "./reasoningEffort";
-import { selectProvider, overrideProviderModel } from "./providerRequest";
 import { Editor, Menu } from "obsidian";
-import { CREATIVITY } from "defaultSettings";
-import { getEffectiveCreativityKey } from "./temperature";
 import { waitForAI } from "./aiClient";
 import type { IAIProvider, IAIProvidersService } from "./aiClient";
 import type LocalGPT from "./main";
@@ -19,7 +14,6 @@ import {
 import { getActionIdentifier, getRunnableActions } from "./actionUtils";
 import { hideActionPalette, showActionPalette } from "./ui/actionPalettePlugin";
 import { openDiscussionForEditor } from "./discussionCommand";
-import { formatCreativityBadgeLabel } from "./ui/actionPaletteOptions";
 
 export function registerLocalGPTCommands(plugin: LocalGPT) {
 	registerDiscussSelectionCommand(plugin);
@@ -32,8 +26,17 @@ function registerDiscussSelectionCommand(plugin: LocalGPT) {
 	plugin.addCommand({
 		id: "discuss-selection",
 		name: I18n.t("commands.discussSelection"),
+		hotkeys: [{ modifiers: ["Mod"], key: "j" }],
 		editorCallback: (editor: Editor) => {
-			void openDiscussionForEditor(plugin, editor);
+			void openDiscussionForEditor(plugin, editor, "read");
+		},
+	});
+	plugin.addCommand({
+		id: "discuss-selection-chat",
+		name: I18n.t("commands.discussSelectionChat"),
+		hotkeys: [{ modifiers: ["Mod", "Shift"], key: "j" }],
+		editorCallback: (editor: Editor) => {
+			void openDiscussionForEditor(plugin, editor, "off");
 		},
 	});
 }
@@ -173,50 +176,15 @@ function registerActionPaletteCommand(plugin: LocalGPT) {
 				onReplaceSelectionChange: (replaceSelection: boolean) => {
 					plugin.actionPaletteReplaceSelection = replaceSelection;
 				},
-				includeReasoning: plugin.reasoningApiAvailable,
-				getReasoningSnapshot: plugin.reasoningApiAvailable
-					? async () => {
-							const service = await (await waitForAI()).promise;
-							const providerId =
-								plugin.actionPaletteProviderId ||
-								plugin.settings.aiProviders.main;
-							const provider = overrideProviderModel(
-								selectProvider(
-									service,
-									plugin.settings,
-									false,
-									providerId,
-								),
-								providerId,
-								plugin.actionPaletteModel,
-								plugin.actionPaletteModelProviderId,
-							);
-							return {
-								providerId: provider.id,
-								model: provider.model,
-								modes: getReasoningModes(provider),
-								effectiveMode: resolveReasoningEffort(
-									provider,
-									plugin.settings,
-								),
-							};
-						}
-					: undefined,
 				onSubmit: (
 					text: string,
 					selectedFiles: string[] = [],
 					systemPrompt?: string,
-					reasoningSelection?: ReasoningSelection,
 					replaceSelection?: boolean,
 				) => {
 					const overrideProviderId =
 						plugin.actionPaletteProviderId ||
 						plugin.settings.aiProviders.main;
-					const creativityKey =
-						plugin.actionPaletteCreativityKey ??
-						getEffectiveCreativityKey(plugin.settings);
-					const temperatureOverride =
-						CREATIVITY[creativityKey]?.temperature ?? null;
 
 					plugin
 						.runFreeform(
@@ -224,9 +192,7 @@ function registerActionPaletteCommand(plugin: LocalGPT) {
 							text,
 							selectedFiles,
 							overrideProviderId,
-							temperatureOverride,
 							systemPrompt,
-							reasoningSelection,
 							canReplaceSelection && replaceSelection === true,
 						)
 						.finally(() => {});
@@ -264,9 +230,6 @@ function registerActionPaletteCommand(plugin: LocalGPT) {
 					}
 					plugin.actionPaletteModel = model;
 					plugin.actionPaletteModelProviderId = providerId;
-				},
-				onCreativityChange: async (creativityKey: string) => {
-					plugin.actionPaletteCreativityKey = creativityKey;
 				},
 				getSystemPrompts: () => getSystemPrompts(plugin),
 				selectedSystemPromptId:
@@ -306,26 +269,22 @@ async function getActionPaletteLabel(plugin: LocalGPT) {
 		const aiProviders: IAIProvidersService = await aiRequestWaiter.promise;
 		const selectedProviderId =
 			plugin.actionPaletteProviderId || plugin.settings.aiProviders.main;
-		const provider = aiProviders.providers.find(
-			(p: IAIProvider) => p.id === selectedProviderId,
-		);
+		const provider =
+			aiProviders.providers.find(
+				(p: IAIProvider) => p.id === selectedProviderId,
+			) || aiProviders.providers[0];
 		if (provider) {
 			currentProviderId = provider.id;
 			const modelToShow =
 				plugin.actionPaletteModelProviderId === provider.id
 					? plugin.actionPaletteModel || provider.model
 					: provider.model;
-			const creativityKey =
-				plugin.actionPaletteCreativityKey ??
-				getEffectiveCreativityKey(plugin.settings);
-			const creativityLabel = formatCreativityBadgeLabel(creativityKey);
 
 			providerDetails = {
 				providerName: provider.name,
 				modelName: modelToShow || "",
-				creativityBadge: creativityLabel,
 			};
-			modelLabel = [provider.name, modelToShow, creativityLabel]
+			modelLabel = [provider.name, modelToShow]
 				.filter(Boolean)
 				.join(" · ");
 		}

@@ -1,6 +1,6 @@
 {
   "name": "obsidian-inline-muse",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Lightweight inline multi-turn AI discussion, custom context, and prose expansion for Obsidian",
   "main": "main.js",
   "scripts": {
@@ -36,7 +36,6 @@
     "@vitest/coverage-v8": "^4.1.2",
     "builtin-modules": "^5.0.0",
     "esbuild": "^0.27.7",
-    "esbuild-plugin-inline-worker": "^0.1.1",
     "esbuild-svelte": "^0.9.4",
     "eslint-plugin-sonarjs": "^4.0.2",
     "jsdom": "^29.0.1",
@@ -53,8 +52,6 @@
     "vitest": "^4.1.2"
   },
   "dependencies": {
-    "idb": "^8.0.3",
-    "pdfjs-dist": "^5.6.205",
     "sortablejs": "^1.15.7"
   },
   "simple-git-hooks": {

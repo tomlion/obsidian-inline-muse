@@ -18,24 +18,23 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	const app = {
 		workspace: { updateOptions: vi.fn() },
-		vault: { getName: () => "review" },
+		vault: {
+			getName: () => "review",
+			getAbstractFileByPath: vi.fn(() => null),
+		},
 	};
 	plugin = new LocalGPT(app as any, {} as any);
 	(plugin as any).app = app;
 	plugin.settings = {
 		aiProviders: {
 			main: "local",
-			embedding: "embedding",
-			vision: "vision",
 		},
-		defaults: {},
 		actions: [
 			{
 				id: "a",
 				name: "Translate",
 				prompt: "Translate {selection}",
 				system: "system",
-				temperature: 0,
 				replace: true,
 			},
 		],
@@ -47,7 +46,6 @@ beforeEach(() => {
 			providers: [
 				{ id: "local", name: "Local", model: "fast" },
 				{ id: "cloud", name: "Cloud", model: "default" },
-				{ id: "embedding", name: "Emb", model: "embed" },
 			],
 			execute,
 			version: 5,
@@ -55,7 +53,6 @@ beforeEach(() => {
 		}),
 		cancel: vi.fn(),
 	} as any);
-	vi.spyOn(plugin, "enhanceWithContext").mockResolvedValue("context");
 	vi.spyOn(plugin as any, "applyTextResult").mockImplementation(() => {});
 	editor = {
 		cm: { state: { field: vi.fn() }, plugin: vi.fn() },
@@ -65,6 +62,7 @@ beforeEach(() => {
 	};
 	(plugin as any).saveData = vi.fn();
 });
+
 it("registered command sees model changed after registration, retains action parameters", async () => {
 	const commands: any[] = [];
 	plugin.addCommand = vi.fn((c) => {
@@ -83,25 +81,17 @@ it("registered command sees model changed after registration, retains action par
 		model: "precise",
 	});
 	expect(execute.mock.calls[0][0].systemPrompt).toBe("system");
-	expect(execute.mock.calls[0][0].options).toEqual({ temperature: 0 });
-	expect(plugin.enhanceWithContext).toHaveBeenCalledWith(
-		"word",
-		expect.anything(),
-		expect.objectContaining({ id: "embedding" }),
-		expect.anything(),
-		undefined,
-		"word",
-	);
 });
-it("missing bound provider stops before embeddings and generation", async () => {
+
+it("missing bound provider stops before generation", async () => {
 	plugin.settings.actions[0].modelSelection = {
 		providerId: "deleted",
 		model: "precise",
 	};
 	await plugin.runAction(plugin.settings.actions[0], editor);
 	expect(execute).not.toHaveBeenCalled();
-	expect(plugin.enhanceWithContext).not.toHaveBeenCalled();
 });
+
 it("freeform provider/model remains separate after saved action selection", async () => {
 	plugin.actionPaletteModel = "freeform";
 	plugin.actionPaletteModelProviderId = "local";
@@ -122,7 +112,7 @@ it("freeform provider/model remains separate after saved action selection", asyn
 	]);
 });
 
-it("preserves existing id and modelSelection when overwriting an action via Quick Add (addNewAction)", async () => {
+it("preserves existing id and modelSelection when overwriting an action via addNewAction", async () => {
 	const { LocalGPTSettingTab } = await import("../src/LocalGPTSettingTab");
 	plugin.settings.actions = [
 		{
@@ -133,10 +123,12 @@ it("preserves existing id and modelSelection when overwriting an action via Quic
 		},
 	];
 	(plugin as any).saveSettings = vi.fn().mockResolvedValue(undefined);
-	const tab = Object.assign(Object.create(LocalGPTSettingTab.prototype), { plugin }) as InstanceType<typeof LocalGPTSettingTab>;
+	const tab = Object.assign(Object.create(LocalGPTSettingTab.prototype), {
+		plugin,
+	}) as InstanceType<typeof LocalGPTSettingTab>;
 	await tab.addNewAction({
 		name: "Translate",
-		prompt: "Updated prompt from Quick Add",
+		prompt: "Updated prompt",
 		system: "Updated system",
 	});
 
@@ -144,7 +136,7 @@ it("preserves existing id and modelSelection when overwriting an action via Quic
 	expect(plugin.settings.actions[0]).toEqual({
 		id: "existing-action-id",
 		name: "Translate",
-		prompt: "Updated prompt from Quick Add",
+		prompt: "Updated prompt",
 		system: "Updated system",
 		modelSelection: { providerId: "cloud", model: "precise" },
 	});
@@ -182,7 +174,6 @@ it("restores freeform provider and badge when leaving a highlighted action previ
 				event.text,
 				event.selectedFiles,
 				event.systemPrompt,
-				event.reasoningSelection,
 				event.replaceSelection,
 			),
 	});
@@ -254,7 +245,6 @@ it("resolves inherited Actions from main provider instead of sticky freeform pro
 					model: "default",
 					availableModels: ["default", "cloud-v2"],
 				},
-				{ id: "embedding", name: "Emb", model: "embed" },
 			],
 			execute,
 			version: 5,
@@ -361,7 +351,6 @@ it("synchronizes the previewed action provider when selecting a model and then s
 					model: "default",
 					availableModels: ["default", "cloud-v2"],
 				},
-				{ id: "embedding", name: "Emb", model: "embed" },
 			],
 			execute,
 			version: 5,
@@ -389,7 +378,6 @@ it("synchronizes the previewed action provider when selecting a model and then s
 				event.text,
 				event.selectedFiles,
 				event.systemPrompt,
-				event.reasoningSelection,
 				event.replaceSelection,
 			),
 	});

@@ -14,10 +14,6 @@ export default defineConfig({
 				"src/defaultSettings.ts",
 			),
 			"../logger.js": path.resolve(__dirname, "src/logger.ts"),
-			"./pdf.worker.js": path.resolve(
-				__dirname,
-				"tests/__mocks__/pdf.worker.js",
-			),
 		},
 	},
 	plugins: [
@@ -39,10 +35,8 @@ export default defineConfig({
 			all: true,
 			reporter: ["text", "lcov"],
 			include: [
-				"src/rag.ts",
 				"src/utils.ts",
 				"src/ui/actionPaletteHistory.ts",
-				"src/indexedDB.ts",
 				"src/i18n/index.ts",
 				"src/defaultSettings.ts",
 			],

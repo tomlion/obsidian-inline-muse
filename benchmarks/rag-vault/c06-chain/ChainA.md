@@ -1,3 +1,0 @@
-# ChainA
-
-Go to [[ChainB]].

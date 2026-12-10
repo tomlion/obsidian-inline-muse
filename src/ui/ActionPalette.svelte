@@ -12,28 +12,21 @@
 		ActionModelSelection,
 		SavedActionReference,
 		ActionPaletteSubmitEvent,
-		ReasoningPaletteSnapshot,
 		CommandReference,
-		CreativityReference,
 		FileReference,
 		GetFilesCallback,
 		GetModelsCallback,
 		GetProvidersCallback,
 		GetSystemPromptsCallback,
 		ModelReference,
-		OnCreativityChangeCallback,
 		OnModelChangeCallback,
 		OnProviderChangeCallback,
 		ProviderReference,
 		SystemPromptReference,
 	} from "../interfaces";
 	import type { DropdownItem, PaletteEvents } from "./actionPaletteTypes";
-	import {
-		ActionPaletteController,
-	} from "./actionPaletteController";
-	import {
-		createActionPaletteState,
-	} from "./actionPaletteState";
+	import { ActionPaletteController } from "./actionPaletteController";
+	import { createActionPaletteState } from "./actionPaletteState";
 	import {
 		beginHoldingPromptFocus,
 		getDropdownElementForKind,
@@ -52,9 +45,6 @@
 	export let placeholder: string = I18n.t(
 		"commands.actionPalette.placeholder",
 	);
-	export let getReasoningSnapshot: (() => Promise<ReasoningPaletteSnapshot>) | undefined = undefined;
-	/** When false, hide /reasoning and the reasoning badge (AI Providers API < 5). */
-	export let includeReasoning = true;
 	export let value = "";
 	export let providerLabel = "";
 	export let providerDetails: import("./actionPaletteOptions").ProviderLabelParts | undefined = undefined;
@@ -65,9 +55,6 @@
 		undefined;
 	export let getModels: GetModelsCallback | undefined = undefined;
 	export let onModelChange: OnModelChangeCallback | undefined = undefined;
-	export let onCreativityChange:
-		| OnCreativityChangeCallback
-		| undefined = undefined;
 	export let getSystemPrompts:
 		| GetSystemPromptsCallback
 		| undefined = undefined;
@@ -111,9 +98,6 @@
 	let commandDropdownElement: HTMLDivElement | null = null;
 	let providerDropdownElement: HTMLDivElement | null = null;
 	let modelDropdownElement: HTMLDivElement | null = null;
-	let reasoningDropdownElement: HTMLDivElement | null = null;
-	let reasoningItems: CreativityReference[] = [];
-	let creativityDropdownElement: HTMLDivElement | null = null;
 	let systemDropdownElement: HTMLDivElement | null = null;
 
 	let state = createActionPaletteState(value, providerLabel, providerDetails);
@@ -141,7 +125,6 @@
 	let commandItems: CommandReference[] = [];
 	let providerItems: ProviderReference[] = [];
 	let modelItems: ModelReference[] = [];
-	let creativityItems: CreativityReference[] = [];
 	let systemItems: SystemPromptReference[] = [];
 
 	async function handlePaletteProviderChange(nextProviderId: string) {
@@ -197,7 +180,6 @@
 
 	const controller = new ActionPaletteController(state, {
 		getValue: () => value,
-		getReasoningSnapshot: () => getReasoningSnapshot,
 		getProviderId: () => providerId,
 		setProviderId: (nextProviderId) => {
 			providerId = nextProviderId;
@@ -210,7 +192,6 @@
 		getSystemPrompts: () => getSystemPrompts,
 		onProviderChange: () => handlePaletteProviderChange,
 		onModelChange: () => handlePaletteModelChange,
-		onCreativityChange: () => onCreativityChange,
 		onSystemPromptChange: () => onSystemPromptChange,
 		onSubmit: () => onSubmit,
 		onCancel: () => onCancel,
@@ -221,15 +202,12 @@
 			providerLabel = nextProviderLabel;
 		},
 		getContentElement: () => contentElement,
-		includeReasoning: () => includeReasoning && Boolean(getReasoningSnapshot),
 		getDropdownElement: (kind) =>
 			getDropdownElementForKind(kind, {
 				file: dropdownElement,
 				command: commandDropdownElement,
 				provider: providerDropdownElement,
 				model: modelDropdownElement,
-				creativity: creativityDropdownElement,
-				reasoning: reasoningDropdownElement,
 				system: systemDropdownElement,
 			}),
 		dispatchSubmit: (payload) => dispatch("submit", payload),
@@ -242,7 +220,6 @@
 
 	controller.restoreSelectedSystemPrompt();
 	controller.initializeReplaceSelection();
-	if (includeReasoning && getReasoningSnapshot) void controller.refreshReasoning();
 	onMount(() => {
 		const stopModA = installPaletteModAGuard(() => contentElement);
 		const stopPointer = installPaletteOutsidePointerRelease(
@@ -255,9 +232,7 @@
 	});
 	onDestroy(() => {
 		controller.releaseFocusHold();
-		controller.resetReasoning();
 	});
-	$: reasoningItems = state.activeDropdown === "reasoning" ? state.filteredItems as CreativityReference[] : [];
 
 	$: if (contentElement && !state.initializedContent) {
 		controller.initializeContent();
@@ -278,10 +253,6 @@
 	$: modelItems =
 		state.activeDropdown === "model"
 			? (state.filteredItems as ModelReference[])
-			: [];
-	$: creativityItems =
-		state.activeDropdown === "creativity"
-			? (state.filteredItems as CreativityReference[])
 			: [];
 	$: systemItems =
 		state.activeDropdown === "system"
@@ -506,8 +477,6 @@
 			{commandItems}
 			{providerItems}
 			{modelItems}
-			{creativityItems}
-			{reasoningItems}
 			{systemItems}
 			onSelect={handleSelection}
 			{formatSystemPreview}
@@ -515,8 +484,6 @@
 			bind:commandDropdownElement
 			bind:providerDropdownElement
 			bind:modelDropdownElement
-			bind:reasoningDropdownElement
-			bind:creativityDropdownElement
 			bind:systemDropdownElement
 		/>
 	{/if}
@@ -538,7 +505,7 @@
 			</div>
 		{/if}
 
-		{#if state.providerName || state.modelName || state.creativityBadge || state.reasoningLabel || state.replaceAvailable}
+		{#if state.providerName || state.modelName || state.replaceAvailable}
 			<div
 				class={state.badgeHighlight
 					? "local-gpt-provider-badge-meta local-gpt-badge-highlight"
@@ -558,28 +525,6 @@
 								on:click={() =>
 									controller.activateCommandDropdown("model")}
 							>{state.modelName}</button>{/if}</div>
-				{/if}
-				{#if state.creativityBadge}
-					<button
-						type="button"
-						class="local-gpt-creativity-badge"
-						title={I18n.t("settings.creativity")}
-						on:click={() =>
-							controller.activateCommandDropdown("creativity")}
-					>
-						{state.creativityBadge}
-					</button>
-				{/if}
-				{#if state.reasoningLabel}
-					<button
-						type="button"
-						class="local-gpt-reasoning-badge"
-						title={I18n.t("commands.actionPalette.changeReasoning")}
-						on:click={() =>
-							controller.activateCommandDropdown("reasoning")}
-					>
-						🧠 {state.reasoningLabel}
-					</button>
 				{/if}
 				{#if state.replaceAvailable}
 					<!-- Icon-only toggle. `title` (native tooltip + accessible name),

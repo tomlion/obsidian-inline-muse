@@ -8,7 +8,7 @@ export interface PaletteFileSource {
 
 /** One lazy snapshot per mounted palette, refreshed after structural vault changes. */
 export function createPaletteFileSource(
-	vault: Pick<Vault, "getMarkdownFiles" | "getFiles" | "on" | "offref">,
+	vault: Pick<Vault, "getMarkdownFiles" | "on" | "offref">,
 ): PaletteFileSource {
 	let files: FileReference[] | undefined;
 	const invalidate = () => {
@@ -24,9 +24,6 @@ export function createPaletteFileSource(
 		getFiles() {
 			return (files ??= vault
 				.getMarkdownFiles()
-				.concat(
-					vault.getFiles().filter((file) => file.extension === "pdf"),
-				)
 				.map(({ path, basename, extension }) => ({
 					path,
 					basename,

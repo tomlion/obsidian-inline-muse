@@ -1,4 +1,3 @@
-import { reasoningEffortLabel } from "./reasoningEffort";
 import { Editor, Notice, Plugin, requestUrl } from "obsidian";
 import { LocalGPTSettingTab } from "./LocalGPTSettingTab";
 import { DEFAULT_SETTINGS } from "defaultSettings";
@@ -12,29 +11,18 @@ import {
 import { actionPalettePlugin } from "./ui/actionPalettePlugin";
 import { discussionPalettePlugin } from "./ui/discussionPalettePlugin";
 import { openDiscussionForEditor } from "./discussionCommand";
-import type {
-	LocalGPTAction,
-	LocalGPTSettings,
-	ReasoningSelection,
-} from "./interfaces";
+import type { LocalGPTAction, LocalGPTSettings } from "./interfaces";
 import { ensureActionIds } from "./actionUtils";
-
 import { logger } from "./logger";
 import { I18n } from "./i18n";
-import { fileCache } from "./indexedDB";
 import {
 	initAI,
 	setBuiltinProvidersSource,
+	setRemoteBridgeSource,
 	waitForAI,
 	type IAIProvider,
 	type IAIProvidersService,
 } from "./aiClient";
-import {
-	MINIMUM_AI_PROVIDERS_API_VERSION,
-	maybeNoticeAiProvidersUpgrade,
-	supportsReasoningApi,
-} from "./aiProvidersCompat";
-import { ProgressStatusBar } from "./progressStatusBar";
 import { migrateSettings } from "./settingsMigration";
 import {
 	getActionPaletteInitialSelectedFiles,
@@ -57,65 +45,60 @@ export default class LocalGPT extends Plugin {
 	actionPaletteProviderId: string | null = null;
 	actionPaletteModel: string | null = null;
 	actionPaletteModelProviderId: string | null = null;
-	actionPaletteCreativityKey: string | null = null; // "", "low", "medium", "high"
 	// Session-only (not saved): Action Palette replaces the selection.
 	actionPaletteReplaceSelection = false;
 	abortControllers: AbortController[] = [];
 	updatingInterval!: number;
-	/** True when AI Providers service API supports reasoningMode (v5+). */
-	reasoningApiAvailable = false;
-	private progressStatusBar!: ProgressStatusBar;
 
 	async onload() {
 		setBuiltinProvidersSource(() => this.settings?.builtinProviders ?? []);
-		await initAI(
-			this.app,
-			this,
-			async () => {
-				const ai = await (await waitForAI()).promise;
-				this.reasoningApiAvailable = supportsReasoningApi(ai);
-				maybeNoticeAiProvidersUpgrade(ai);
-				await this.loadSettings();
-				this.addSettingTab(new LocalGPTSettingTab(this.app, this));
-				this.reload();
-				this.app.workspace.onLayoutReady(async () => {
-					// @ts-ignore
-					await fileCache.init(this.app.appId);
-
-					window.setTimeout(() => {
-						this.checkUpdates();
-					}, 5000);
-				});
-				this.registerEditorExtension(spinnerPlugin);
-				this.registerEditorExtension(requestPositionTracker);
-				this.registerEditorExtension(actionPalettePlugin);
-				this.registerEditorExtension(discussionPalettePlugin);
-				if (typeof this.app.workspace?.on === "function") {
-					this.registerEvent(
-						this.app.workspace.on("editor-menu", (menu, editor) => {
-							menu.addItem((item) => {
-								item.setTitle(
-									`💬 ${I18n.t("commands.discussSelection")}`,
-								)
-									.setIcon("messages-square")
-									.onClick(() => {
-										void openDiscussionForEditor(
-											this,
-											editor,
-										);
-									});
-							});
-						}),
-					);
-				}
-				this.initializeStatusBar();
-			},
-			{ minVersion: MINIMUM_AI_PROVIDERS_API_VERSION },
-		);
-	}
-
-	private initializeStatusBar() {
-		this.progressStatusBar = new ProgressStatusBar(this.addStatusBarItem());
+		setRemoteBridgeSource(() => this.settings?.remoteBridge);
+		await initAI(this.app, this, async () => {
+			await this.loadSettings();
+			this.addSettingTab(new LocalGPTSettingTab(this.app, this));
+			this.reload();
+			this.app.workspace.onLayoutReady(() => {
+				window.setTimeout(() => {
+					this.checkUpdates();
+				}, 5000);
+			});
+			this.registerEditorExtension(spinnerPlugin);
+			this.registerEditorExtension(requestPositionTracker);
+			this.registerEditorExtension(actionPalettePlugin);
+			this.registerEditorExtension(discussionPalettePlugin);
+			if (typeof this.app.workspace?.on === "function") {
+				this.registerEvent(
+					this.app.workspace.on("editor-menu", (menu, editor) => {
+						menu.addItem((item) => {
+							item.setTitle(
+								`🔍 ${I18n.t("commands.discussSelection")}`,
+							)
+								.setIcon("messages-square")
+								.onClick(() => {
+									void openDiscussionForEditor(
+										this,
+										editor,
+										"read",
+									);
+								});
+						});
+						menu.addItem((item) => {
+							item.setTitle(
+								`💬 ${I18n.t("commands.discussSelectionChat")}`,
+							)
+								.setIcon("message-circle")
+								.onClick(() => {
+									void openDiscussionForEditor(
+										this,
+										editor,
+										"off",
+									);
+								});
+						});
+					}),
+				);
+			}
+		});
 	}
 
 	private getLegacyActionPaletteSystemPromptStorageKey(): string {
@@ -151,20 +134,16 @@ export default class LocalGPT extends Plugin {
 		userInput: string,
 		selectedFiles: string[] = [],
 		overrideProviderId?: string | null,
-		customTemperature?: number | null,
 		systemPrompt?: string,
-		reasoningSelection?: ReasoningSelection,
 		replaceSelection = false,
 	) {
 		return this.executeAction(
 			{
 				prompt: userInput,
-				reasoningSelection,
 				system: systemPrompt,
 				replace: replaceSelection,
 				selectedFiles,
 				overrideProviderId: overrideProviderId || undefined,
-				temperature: customTemperature,
 				selectionContextMode: "selection",
 			},
 			editor,
@@ -182,10 +161,8 @@ export default class LocalGPT extends Plugin {
 				selectedFiles,
 				modelSelection: modelSelectionOverride ?? action.modelSelection,
 				prompt: action.prompt,
-				reasoningEffort: action.reasoningEffort,
 				system: action.system,
 				replace: !!action.replace,
-				temperature: action.temperature,
 				selectionContextMode: "selection-or-document",
 			},
 			editor,
@@ -198,9 +175,6 @@ export default class LocalGPT extends Plugin {
 			modelSelection?: LocalGPTAction["modelSelection"];
 			system?: string;
 			replace?: boolean;
-			temperature?: number | null;
-			reasoningEffort?: LocalGPTAction["reasoningEffort"];
-			reasoningSelection?: ReasoningSelection;
 			selectedFiles?: string[];
 			overrideProviderId?: string | null;
 			selectionContextMode: SelectionContextMode;
@@ -213,7 +187,7 @@ export default class LocalGPT extends Plugin {
 			cursorOffsetTo,
 			selectedTextRef,
 		} = this.extractSelectionContext(editor, params.selectionContextMode);
-		const { abortController, hideSpinner, onUpdate, onReasoningResolved } =
+		const { abortController, hideSpinner, onUpdate, onProviderResolved } =
 			this.createExecutionContext(
 				editorView,
 				cursorOffsetTo,
@@ -243,9 +217,6 @@ export default class LocalGPT extends Plugin {
 					selectedTextRef.value,
 				);
 			selectedTextRef.value = cleanedText;
-
-			logger.time("Processing Embeddings");
-			logger.timeEnd("Processing Embeddings");
 			logger.debug("Selected text", cleanedText);
 
 			const aiRequestWaiter = await waitForAI();
@@ -261,34 +232,19 @@ export default class LocalGPT extends Plugin {
 				this.actionPaletteModel,
 				this.actionPaletteModelProviderId,
 			);
+			onProviderResolved(adjustedProvider);
 
-			const embeddingProvider = aiProviders.providers.find(
-				(provider: IAIProvider) =>
-					provider.id === this.settings.aiProviders.embedding,
-			);
-
-			const contextQuery = cleanedText.trim()
-				? cleanedText
-				: params.prompt;
-			const context = await this.enhanceWithContext(
-				cleanedText,
-				aiProviders,
-				embeddingProvider,
+			const context = await enhanceContext({
+				app: this.app,
 				abortController,
-				params.selectedFiles,
-				contextQuery,
-			);
+				selectedFiles: params.selectedFiles,
+			});
 
 			const fullText = await executeProviderRequest({
 				aiProviders,
 				provider: adjustedProvider,
-				settings: this.settings,
 				prompt: params.prompt,
 				system: params.system,
-				temperature: params.temperature,
-				reasoningEffort: params.reasoningEffort,
-				reasoningSelection: params.reasoningSelection,
-				onReasoningResolved,
 				selectedText: cleanedText,
 				context,
 				imagesInBase64,
@@ -387,18 +343,12 @@ export default class LocalGPT extends Plugin {
 			this.app.workspace.updateOptions();
 		};
 
-		const onReasoningResolved = (provider: IAIProvider, mode?: string) => {
+		const onProviderResolved = (provider: IAIProvider) => {
 			if (abortController.signal.aborted) return;
-			const base = provider.model || provider.name;
-			// Hide "Reasoning: …" when API < 5 or no declared/selected mode.
-			hideSpinner?.setStatus?.(
-				mode
-					? `${base} · ${I18n.t("settings.reasoningEffort")}: ${reasoningEffortLabel(mode)}`
-					: base,
-			);
+			hideSpinner?.setStatus?.(provider.model || provider.name);
 			this.app.workspace.updateOptions();
 		};
-		return { abortController, hideSpinner, onUpdate, onReasoningResolved };
+		return { abortController, hideSpinner, onUpdate, onProviderResolved };
 	}
 
 	private applyTextResult(
@@ -427,34 +377,9 @@ export default class LocalGPT extends Plugin {
 		});
 	}
 
-	async enhanceWithContext(
-		selectedText: string,
-		aiProviders: IAIProvidersService,
-		aiProvider: IAIProvider | undefined,
-		abortController: AbortController,
-		selectedFiles: string[] | undefined,
-		queryText: string,
-	): Promise<string> {
-		return enhanceContext({
-			app: this.app,
-			settings: this.settings,
-			selectedText,
-			aiProviders,
-			aiProvider,
-			abortController,
-			selectedFiles,
-			queryText,
-			initializeProgress: () => this.initializeProgress(),
-			updateCompletedSteps: (steps) => this.updateCompletedSteps(steps),
-			addTotalProgressSteps: (steps) => this.addTotalProgressSteps(steps),
-			hideStatusBar: () => this.hideStatusBar(),
-		});
-	}
-
 	onunload() {
 		document.removeEventListener("keydown", this.escapeHandler);
 		window.clearInterval(this.updatingInterval);
-		this.progressStatusBar?.dispose();
 	}
 
 	async loadSettings() {
@@ -462,7 +387,6 @@ export default class LocalGPT extends Plugin {
 		const { settings, changed } = await this.migrateSettings(loadedData);
 
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, settings);
-		this.settings.defaults = { ...this.settings.defaults };
 		const { actions: actionsWithIds, changed: actionIdsChanged } =
 			ensureActionIds(this.settings.actions || []);
 		this.settings.actions = actionsWithIds;
@@ -529,25 +453,5 @@ export default class LocalGPT extends Plugin {
 	async saveSettings() {
 		await this.saveData(this.settings);
 		this.reload();
-	}
-
-	private initializeProgress() {
-		this.progressStatusBar?.initialize();
-	}
-
-	private addTotalProgressSteps(steps: number) {
-		this.progressStatusBar?.addTotalProgressSteps(steps);
-	}
-
-	private updateCompletedSteps(steps: number) {
-		this.progressStatusBar?.updateCompletedSteps(steps);
-	}
-
-	private hideStatusBar() {
-		this.progressStatusBar?.hide();
-	}
-
-	private markProgressFinished() {
-		this.progressStatusBar?.markFinished();
 	}
 }

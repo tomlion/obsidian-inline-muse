@@ -1,3 +1,0 @@
-# ChainB
-
-Next [[ChainC]].

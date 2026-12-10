@@ -18,6 +18,7 @@ import type {
 	SystemPromptReference,
 } from "../interfaces";
 import type { DiscussionMessage } from "../discussionChat";
+import type { IVaultToolActivity, VaultAccessMode } from "../aiClient";
 import type { PaletteFileSource } from "./actionPaletteFiles";
 import DiscussionPalette from "./DiscussionPalette.svelte";
 
@@ -26,6 +27,8 @@ export interface DiscussionPaletteOptions {
 	canReplaceSelection: boolean;
 	initialContextFiles: string[];
 	pinnedContextFiles: string[];
+	initialVaultAccessMode?: VaultAccessMode;
+	canUseVaultAccess?: boolean;
 	onTogglePinFile?: (filePath: string) => Promise<string[]> | string[];
 	createFileSource?: () => PaletteFileSource;
 	getFiles?: () => FileReference[];
@@ -42,8 +45,10 @@ export interface DiscussionPaletteOptions {
 		history: Pick<DiscussionMessage, "role" | "content">[];
 		contextFiles: string[];
 		systemPrompt?: string;
+		vaultAccessMode: VaultAccessMode;
 		abortController: AbortController;
 		onStreamUpdate: (rawText: string) => void;
+		onToolActivity?: (activity: IVaultToolActivity) => void;
 	}) => Promise<string>;
 	onApplyText: (params: {
 		text: string;
@@ -90,6 +95,9 @@ class SvelteDiscussionPaletteWidget extends WidgetType {
 				canReplaceSelection: this.options.canReplaceSelection,
 				initialContextFiles: this.options.initialContextFiles,
 				pinnedContextFiles: this.options.pinnedContextFiles,
+				initialVaultAccessMode:
+					this.options.initialVaultAccessMode ?? "off",
+				canUseVaultAccess: this.options.canUseVaultAccess ?? false,
 				onTogglePinFile: this.options.onTogglePinFile,
 				getFiles: this.fileSource?.getFiles ?? this.options.getFiles,
 				getProviders: this.options.getProviders,

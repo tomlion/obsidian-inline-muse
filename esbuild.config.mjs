@@ -1,7 +1,6 @@
 import esbuild from "esbuild";
 import process from "process";
 import builtins from "builtin-modules";
-import inlineWorkerPlugin from "esbuild-plugin-inline-worker";
 import sveltePlugin from "esbuild-svelte";
 import sveltePreprocess from "svelte-preprocess";
 import { copyFilesPlugin } from './copy-files-plugin.mjs';
@@ -63,13 +62,6 @@ const context = await esbuild.context({
 					componentApi: 4,
 				},
 			},
-		}),
-		inlineWorkerPlugin({
-			// pdfjs worker (v5+) relies on import.meta.url
-			// Keep worker build target modern even if main bundle target is older.
-			target: "es2020",
-			// import.meta is preserved only in ESM output.
-			format: "esm",
 		}),
 		copyFilesPlugin([
 			{ from: './manifest.json', to: './dist/manifest.json' }

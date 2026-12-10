@@ -1,7 +1,4 @@
 import type {
-	CreativityReference,
-	ReasoningPaletteSnapshot,
-	ReasoningSelection,
 	ModelReference,
 	ProviderReference,
 	SystemPromptReference,
@@ -13,15 +10,10 @@ import type { ProviderLabelParts } from "./actionPaletteOptions";
 import { getProviderLabelParts } from "./actionPaletteOptions";
 
 export interface ActionPaletteState {
-	reasoningSnapshot?: ReasoningPaletteSnapshot;
-	reasoningSelection?: ReasoningSelection;
-	reasoningLabel: string;
-	reasoningRequest: number;
 	activeDropdown: DropdownKind;
 	filteredItems: DropdownItem[];
 	allProviders: ProviderReference[];
 	allModels: ModelReference[];
-	allCreativities: CreativityReference[];
 	allSystemPrompts: SystemPromptReference[];
 	selectedIndex: number;
 	badgeHighlight: boolean;
@@ -37,7 +29,6 @@ export interface ActionPaletteState {
 	textTokens: TextToken[];
 	providerName: string;
 	modelName: string;
-	creativityBadge: string;
 	selectedSystemPromptName: string;
 	/** True when the palette was opened over a non-empty editor selection. */
 	replaceAvailable: boolean;
@@ -50,17 +41,14 @@ export function createActionPaletteState(
 	providerLabel: string,
 	providerDetails?: ProviderLabelParts,
 ): ActionPaletteState {
-	const { providerName, modelName, creativityBadge } =
+	const { providerName, modelName } =
 		providerDetails ?? getProviderLabelParts(providerLabel);
 
 	return {
-		reasoningLabel: "",
-		reasoningRequest: 0,
 		activeDropdown: "none",
 		filteredItems: [],
 		allProviders: [],
 		allModels: [],
-		allCreativities: [],
 		allSystemPrompts: [],
 		selectedIndex: -1,
 		badgeHighlight: false,
@@ -76,7 +64,6 @@ export function createActionPaletteState(
 		textTokens: [],
 		providerName,
 		modelName,
-		creativityBadge,
 		selectedSystemPromptName: "",
 		replaceAvailable: false,
 		replaceSelection: false,

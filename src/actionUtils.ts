@@ -43,10 +43,7 @@ export const ensureActionIds = (
 };
 
 export const getActionIdentifier = (action: LocalGPTAction): string =>
-	action.id ||
-	(action.community?.id
-		? `community:${action.community.id}`
-		: `name:${action.name}`);
+	action.id || `name:${action.name}`;
 
 export const moveAction = (
 	actions: LocalGPTAction[],

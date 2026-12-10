@@ -18,7 +18,6 @@ function fakeVault() {
 		{ path: "Paper.pdf", basename: "Paper", extension: "pdf" },
 		{ path: "Image.png", basename: "Image", extension: "png" },
 	];
-	const getFiles = vi.fn(() => files as TFile[]);
 	const getMarkdownFiles = vi.fn(
 		() => files.filter((f) => f.extension === "md") as TFile[],
 	);
@@ -26,7 +25,6 @@ function fakeVault() {
 		callbacks.delete((ref as unknown as { event: string }).event),
 	);
 	const vault = {
-		getFiles,
 		getMarkdownFiles,
 		offref,
 		on: (event: string, callback: () => void) => {
@@ -36,7 +34,6 @@ function fakeVault() {
 	} as unknown as Vault;
 	return {
 		vault,
-		getFiles,
 		getMarkdownFiles,
 		offref,
 		callbacks,
@@ -50,14 +47,13 @@ describe("palette file snapshot", () => {
 	it("is lazy, reuses one list, preserves order and selected duplicate preference", () => {
 		const f = fakeVault();
 		const source = createPaletteFileSource(f.vault);
-		expect(f.getFiles).not.toHaveBeenCalled();
+		expect(f.getMarkdownFiles).not.toHaveBeenCalled();
 		const files = source.getFiles();
 		expect(source.getFiles()).toBe(files);
-		expect(f.getFiles).toHaveBeenCalledTimes(1);
+		expect(f.getMarkdownFiles).toHaveBeenCalledTimes(1);
 		expect(files.map((f) => f.path)).toEqual([
 			"first/Coffee.md",
 			"second/Coffee.md",
-			"Paper.pdf",
 		]);
 		expect(findMatchingFile("coffee.md", files, [])?.path).toBe(
 			"first/Coffee.md",
@@ -81,14 +77,14 @@ describe("palette file snapshot", () => {
 			const source = createPaletteFileSource(f.vault);
 			source.getFiles();
 			f.replace([
-				{ path: "renamed/New.pdf", basename: "New", extension: "pdf" },
+				{ path: "renamed/New.md", basename: "New", extension: "md" },
 			]);
 			f.callbacks.get(event)!();
-			expect(f.getFiles).toHaveBeenCalledTimes(1);
+			expect(f.getMarkdownFiles).toHaveBeenCalledTimes(1);
 			expect(source.getFiles().map((f) => f.path)).toEqual([
-				"renamed/New.pdf",
+				"renamed/New.md",
 			]);
-			expect(f.getFiles).toHaveBeenCalledTimes(2);
+			expect(f.getMarkdownFiles).toHaveBeenCalledTimes(2);
 			source.dispose();
 			expect(f.offref).toHaveBeenCalledTimes(3);
 		},
@@ -102,12 +98,10 @@ describe("palette file snapshot", () => {
 		]);
 		f.callbacks.get("rename")!();
 		expect(source.getFiles()).toEqual([]);
-		f.replace([
-			{ path: "Coffee.pdf", basename: "Coffee", extension: "pdf" },
-		]);
+		f.replace([{ path: "Coffee.md", basename: "Coffee", extension: "md" }]);
 		f.callbacks.get("rename")!();
 		expect(source.getFiles().map((file) => file.path)).toEqual([
-			"Coffee.pdf",
+			"Coffee.md",
 		]);
 		source.dispose();
 	});
@@ -125,7 +119,7 @@ describe("palette file snapshot", () => {
 		);
 		await typeIntoPalette(input, "@Coffee.md explain");
 		await typeIntoPalette(input, "@Coffee.md explain more");
-		expect(f.getFiles).toHaveBeenCalledTimes(1);
+		expect(f.getMarkdownFiles).toHaveBeenCalledTimes(1);
 		expect(input.querySelector(".file-mention")).not.toBeNull();
 		f.replace([{ path: "New.md", basename: "New", extension: "md" }]);
 		f.callbacks.get("rename")!();

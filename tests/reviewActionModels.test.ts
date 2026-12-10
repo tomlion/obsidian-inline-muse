@@ -189,16 +189,15 @@ test("Settings → Actions → Edit binds a persistent model or resets to Inheri
 		isExistingAction: true,
 		closeActionEditor: vi.fn(),
 		addNewAction: vi.fn(),
-		dropCommunityLinkIfModified: vi.fn(),
 	});
 
 	const selects = container.querySelectorAll("select");
-	const modelSelect = selects[2];
+	const modelSelect = selects[0];
 	expect(modelSelect).toBeDefined();
 	expect(modelSelect.value).toBe("");
 	expect(
 		Array.from(modelSelect.options).map((option) => option.text),
-	).toEqual(["Use global setting", "Local ~ fast", "Cloud ~ gpt-5.4"]);
+	).toEqual(["Use global default", "Local ~ fast", "Cloud ~ gpt-5.4"]);
 
 	modelSelect.value = "cloud::gpt-5.4";
 	modelSelect.dispatchEvent(new Event("change"));

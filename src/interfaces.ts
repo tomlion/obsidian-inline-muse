@@ -1,16 +1,16 @@
-export type ReasoningEffort = string;
+export type VaultAccessMode = "off" | "read" | "write";
 
-export interface ReasoningSelection {
-	mode: string;
-	providerId: string;
-	model?: string;
-}
+export type RemoteBridgeMode = "auto" | "always" | "off";
 
-export interface ReasoningPaletteSnapshot {
-	providerId: string;
-	model?: string;
-	modes: string[];
-	effectiveMode?: string;
+export interface RemoteBridgeSettings {
+	/** auto: Mobile uses bridge, Desktop uses local CLI (with fallback if missing). */
+	mode: RemoteBridgeMode;
+	/** Private Tailscale HTTPS endpoint, e.g. https://host.tailnet.ts.net:8787 */
+	url: string;
+	/** Bearer token matching the host bridge config. */
+	token: string;
+	/** Allow mobile/remote bridge requests to read/edit the host vault. */
+	allowVaultAccess?: boolean;
 }
 
 export interface DiscussionSettings {
@@ -18,48 +18,24 @@ export interface DiscussionSettings {
 	defaultContextFiles: string[];
 	/** Optional default system prompt for multi-turn selection discussions. */
 	systemPrompt: string;
+	/** Default vault tool mode for CLI providers: off (chat only), read (read-only), write (direct edit). */
+	vaultAccessMode?: VaultAccessMode;
+	/** Legacy boolean flag kept for backward compatibility. */
+	vaultResearchEnabled?: boolean;
 }
 
 export interface LocalGPTSettings {
 	builtinProviders?: import("./aiClient").IAIProvider[];
+	remoteBridge?: RemoteBridgeSettings;
 	aiProviders: {
 		main: string | null;
-		embedding: string | null;
-		vision: string | null;
 	};
-	/** LocalGPT-only defaults, keyed by AI Providers provider ID. */
-	providerReasoningEffort?: Record<string, ReasoningEffort>;
 	actionPalette?: {
 		systemPromptActionId?: string | null;
 	};
 	discussion?: DiscussionSettings;
-	defaults: {
-		/**
-		 * Legacy creativity preset: "", "low", "medium", "high".
-		 * Never store "default" here — use omitTemperature for API default so old Local GPT can read this field.
-		 */
-		creativity?: string;
-		/**
-		 * When true, omit temperature (API default). Old Local GPT ignores this field and uses `creativity`.
-		 */
-		omitTemperature?: boolean;
-		/**
-		 * Preset that controls the overall limit for context chunks in Enhanced Actions (RAG).
-		 * Values: 'local' | 'cloud' | 'advanced' | 'max'
-		 */
-		contextLimit?: string;
-	};
 	actions: LocalGPTAction[];
 	_version: number;
-}
-
-export interface CommunityActionRef {
-	id: string;
-	language: string;
-	name: string;
-	hash: string;
-	updatedAt?: string;
-	description?: string;
 }
 
 export interface ActionModelSelection {
@@ -89,17 +65,10 @@ export interface LocalGPTAction {
 	id?: string;
 	name: string;
 	prompt: string;
-	/** Missing inherits configured Creativity; null explicitly uses API default. */
-	temperature?: number | null;
-	/** Missing inherits the provider setting; default omits the API parameter. */
-	reasoningEffort?: ReasoningEffort | "default";
 	system?: string;
 	replace?: boolean;
 	separator?: boolean;
-	community?: CommunityActionRef;
 }
-
-export type { IAIDocument, IAIProvidersRetrievalResult } from "./aiClient";
 
 export interface FileReference {
 	path: string;
@@ -124,11 +93,6 @@ export interface ModelReference {
 	name: string;
 }
 
-export interface CreativityReference {
-	id: string; // "", "low", "medium", "high"
-	name: string; // localized label from settings.creativity*
-}
-
 export interface SystemPromptReference {
 	id: string;
 	name: string;
@@ -145,7 +109,6 @@ export interface TextToken {
 }
 
 export interface ActionPaletteSubmitEvent {
-	reasoningSelection?: ReasoningSelection;
 	text: string;
 	selectedFiles: string[];
 	systemPrompt?: string;
@@ -163,7 +126,4 @@ export type OnModelChangeCallback = (
 	model: string,
 	providerId?: string,
 ) => Promise<void>;
-export type OnCreativityChangeCallback = (
-	creativityKey: string,
-) => Promise<void> | void;
 export type GetSystemPromptsCallback = () => SystemPromptReference[];

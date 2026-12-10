@@ -14,30 +14,11 @@ import {
 	setCaretToEnd,
 	typeIntoPalette,
 } from "./helpers/actionPalette";
-import { formatCreativityBadgeLabel } from "../src/ui/actionPaletteOptions";
 
 afterEach(() => {
 	document.body.innerHTML = "";
 	localStorage.clear();
 	resetPromptHistory();
-});
-
-describe("formatCreativityBadgeLabel", () => {
-	test("hides API default and keeps explicit creativity labels", () => {
-		expect(formatCreativityBadgeLabel("default")).toBe("");
-		expect(formatCreativityBadgeLabel("")).toBe(
-			I18n.t("settings.creativityNone"),
-		);
-		expect(formatCreativityBadgeLabel("low")).toBe(
-			I18n.t("settings.creativityLow"),
-		);
-		expect(formatCreativityBadgeLabel("medium")).toBe(
-			I18n.t("settings.creativityMedium"),
-		);
-		expect(formatCreativityBadgeLabel("high")).toBe(
-			I18n.t("settings.creativityHigh"),
-		);
-	});
 });
 
 describe("ActionPalette component", () => {
@@ -245,7 +226,7 @@ describe("ActionPalette component", () => {
 			getSystemPrompts: () => [
 				{ id: "preset", name: "Preset", system: "You are kind" },
 			],
-			providerLabel: "OpenRouter · z-ai/glm-4.7 · ⚪ None",
+			providerLabel: "OpenRouter · z-ai/glm-4.7",
 			selectedSystemPromptId: "preset",
 			onSystemPromptChange: systemPromptChange,
 			onSubmit: submitSpy,
@@ -266,15 +247,6 @@ describe("ActionPalette component", () => {
 		);
 		expect(providerLabel.textContent).toContain("OpenRouter");
 		expect(providerLabel.textContent).toContain("z-ai/glm-4.7");
-		expect(providerLabel.textContent).not.toContain("None");
-		const creativityBadge = requireElement<HTMLElement>(
-			target,
-			".local-gpt-creativity-badge",
-		);
-		expect(creativityBadge.textContent).toContain("None");
-		expect(creativityBadge.getAttribute("title")).toBe(
-			I18n.t("settings.creativity"),
-		);
 
 		const textbox = requireElement<HTMLDivElement>(
 			target,
@@ -604,71 +576,6 @@ describe("action palette @ mention after pick", () => {
 				target.querySelector('.local-gpt-dropdown[style*="block"]') ===
 					null,
 		).toBe(true);
-		component.$destroy();
-	});
-
-	test("hides the creativity chip for API default and shows it for explicit values", async () => {
-		const onCreativityChange = vi.fn();
-		const { target, component } = createComponent({
-			providerLabel: "OpenRouter · z-ai/glm-4.7",
-			onCreativityChange,
-		});
-		await tick();
-
-		expect(target.querySelector(".local-gpt-creativity-badge")).toBeNull();
-		const providerLabel = requireElement<HTMLElement>(
-			target,
-			".local-gpt-provider-badge-label",
-		);
-		expect(providerLabel.textContent).toContain("OpenRouter");
-		expect(providerLabel.textContent).not.toContain(
-			I18n.t("settings.creativityDefault"),
-		);
-
-		const textbox = requireElement<HTMLDivElement>(
-			target,
-			".local-gpt-action-palette",
-		);
-		textbox.focus();
-		await typeIntoPalette(textbox, "/creativity");
-		await tick();
-
-		const high = Array.from(
-			target.querySelectorAll<HTMLElement>(".local-gpt-dropdown-item"),
-		).find(
-			(el) =>
-				el.textContent?.trim() === I18n.t("settings.creativityHigh"),
-		);
-		expect(high).toBeDefined();
-		high!.click();
-		await tick();
-		await tick();
-
-		const creativityBadge = requireElement<HTMLElement>(
-			target,
-			".local-gpt-creativity-badge",
-		);
-		expect(creativityBadge.textContent).toContain(
-			I18n.t("settings.creativityHigh"),
-		);
-		expect(onCreativityChange).toHaveBeenCalledWith("high");
-
-		textbox.focus();
-		await typeIntoPalette(textbox, "/creativity");
-		await tick();
-		const apiDefault = Array.from(
-			target.querySelectorAll<HTMLElement>(".local-gpt-dropdown-item"),
-		).find(
-			(el) =>
-				el.textContent?.trim() === I18n.t("settings.creativityDefault"),
-		);
-		expect(apiDefault).toBeDefined();
-		apiDefault!.click();
-		await tick();
-		await tick();
-
-		expect(target.querySelector(".local-gpt-creativity-badge")).toBeNull();
-		expect(onCreativityChange).toHaveBeenCalledWith("default");
 		component.$destroy();
 	});
 });

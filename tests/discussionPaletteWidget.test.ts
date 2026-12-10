@@ -27,11 +27,21 @@ describe("DiscussionPalette CM6 widget integration", () => {
 		const { host, view } = createEditor();
 		const sendTurn = vi
 			.fn()
-			.mockImplementationOnce(async ({ onStreamUpdate }) => {
+			.mockImplementationOnce(async ({ onStreamUpdate, onToolActivity }) => {
+				onToolActivity?.({
+					tool: "read_file",
+					target: "notes/hero.md",
+					kind: "read",
+				});
 				onStreamUpdate("Suggestion one.");
 				return "Suggestion one.";
 			})
-			.mockImplementationOnce(async ({ onStreamUpdate }) => {
+			.mockImplementationOnce(async ({ onStreamUpdate, onToolActivity }) => {
+				onToolActivity?.({
+					tool: "edit_file",
+					target: "notes/hero.md",
+					kind: "write",
+				});
 				onStreamUpdate("Expanded final prose.");
 				return "Expanded final prose.";
 			});
@@ -43,6 +53,8 @@ describe("DiscussionPalette CM6 widget integration", () => {
 			canReplaceSelection: true,
 			initialContextFiles: ["notes/rules.md"],
 			pinnedContextFiles: ["notes/rules.md"],
+			initialVaultAccessMode: "read",
+			canUseVaultAccess: true,
 			getFiles: () => [
 				{ path: "notes/rules.md", basename: "rules", extension: "md" },
 				{ path: "notes/hero.md", basename: "hero", extension: "md" },
@@ -89,11 +101,64 @@ describe("DiscussionPalette CM6 widget integration", () => {
 		await tick();
 
 		expect(sendTurn).toHaveBeenCalledTimes(1);
+		expect(sendTurn.mock.calls[0][0].vaultAccessMode).toBe("read");
 		expect(sendTurn.mock.calls[0][0].contextFiles).toEqual([
 			"notes/rules.md",
 			"notes/hero.md",
 		]);
 		expect(host.textContent).toContain("Suggestion one.");
+		expect(host.querySelector(".inline-muse-sources")?.textContent).toContain(
+			"notes/hero.md",
+		);
+
+		// Switch to Direct Edit mode via mode pill dropdown before Turn 2
+		const modePill = host.querySelector(
+			".inline-muse-mode-pill",
+		) as HTMLButtonElement;
+		expect(modePill).toBeTruthy();
+		modePill.click();
+		await tick();
+
+		const writeOption = host.querySelector(
+			'.inline-muse-mode-option[data-mode="write"]',
+		) as HTMLElement;
+		expect(writeOption).toBeTruthy();
+		writeOption.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+		await tick();
+		expect(
+			host.querySelector(".inline-muse-shell.is-write-armed"),
+		).toBeTruthy();
+
+		// Alt+M cycles write -> off -> read -> write
+		textarea.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				altKey: true,
+				code: "KeyM",
+				bubbles: true,
+			}),
+		);
+		await tick();
+		expect(
+			host.querySelector(".inline-muse-shell.is-write-armed"),
+		).toBeNull();
+		textarea.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				altKey: true,
+				code: "KeyM",
+				bubbles: true,
+			}),
+		);
+		textarea.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				altKey: true,
+				code: "KeyM",
+				bubbles: true,
+			}),
+		);
+		await tick();
+		expect(
+			host.querySelector(".inline-muse-shell.is-write-armed"),
+		).toBeTruthy();
 
 		// Turn 2 (multi-turn history includes Turn 1 user + assistant + Turn 2 user)
 		textarea.value = "Expand it cleanly";
@@ -106,6 +171,10 @@ describe("DiscussionPalette CM6 widget integration", () => {
 		await tick();
 
 		expect(sendTurn).toHaveBeenCalledTimes(2);
+		expect(sendTurn.mock.calls[1][0].vaultAccessMode).toBe("write");
+		expect(
+			host.querySelector(".inline-muse-sources.is-modified")?.textContent,
+		).toContain("notes/hero.md");
 		expect(sendTurn.mock.calls[1][0].history).toEqual([
 			{ role: "user", content: "Critique this sentence" },
 			{ role: "assistant", content: "Suggestion one." },

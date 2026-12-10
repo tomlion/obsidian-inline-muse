@@ -1,6 +1,5 @@
 import type {
 	CommandReference,
-	CreativityReference,
 	FileReference,
 	ModelReference,
 	ProviderReference,
@@ -15,41 +14,8 @@ import {
 } from "./actionPaletteTypes";
 import { getFullFileName } from "./actionPaletteText";
 
-export function getCreativityOptions(): CreativityReference[] {
+export function getAvailableCommands(): CommandReference[] {
 	return [
-		{ id: "default", name: I18n.t("settings.creativityDefault") },
-		{ id: "", name: I18n.t("settings.creativityNone") },
-		{ id: "low", name: I18n.t("settings.creativityLow") },
-		{ id: "medium", name: I18n.t("settings.creativityMedium") },
-		{ id: "high", name: I18n.t("settings.creativityHigh") },
-	];
-}
-
-/** Footer chip text; empty for API default so the chip does not render. */
-export function formatCreativityBadgeLabel(creativityKey: string): string {
-	if (creativityKey === "default") {
-		return "";
-	}
-	const option = getCreativityOptions().find(
-		(entry) => entry.id === creativityKey,
-	);
-	return option?.name || "";
-}
-
-/** Creativity key shown by a footer chip label; empty label is API default. */
-export function getCreativityKeyForBadge(creativityBadge: string): string {
-	return (
-		getCreativityOptions().find(
-			(option) =>
-				formatCreativityBadgeLabel(option.id) === creativityBadge,
-		)?.id ?? "default"
-	);
-}
-
-export function getAvailableCommands(
-	includeReasoning = true,
-): CommandReference[] {
-	const commands: CommandReference[] = [
 		{
 			name: "provider",
 			description: I18n.t("commands.actionPalette.changeProvider"),
@@ -59,30 +25,16 @@ export function getAvailableCommands(
 			description: I18n.t("commands.actionPalette.changeModel"),
 		},
 		{
-			name: "creativity",
-			description: I18n.t("commands.actionPalette.changeCreativity"),
-		},
-		{
 			name: "system",
 			description: I18n.t("commands.actionPalette.changeSystemPrompt"),
 		},
 	];
-	if (includeReasoning) {
-		commands.push({
-			name: "reasoning",
-			description: I18n.t("commands.actionPalette.changeReasoning"),
-		});
-	}
-	return commands;
 }
 
-export function filterAvailableCommands(
-	query: string,
-	includeReasoning = true,
-): CommandReference[] {
+export function filterAvailableCommands(query: string): CommandReference[] {
 	const normalizedQuery = query.toLowerCase();
 
-	return getAvailableCommands(includeReasoning)
+	return getAvailableCommands()
 		.filter((command) => {
 			return (
 				command.name.toLowerCase().includes(normalizedQuery) ||
@@ -129,15 +81,6 @@ export function filterProviderItems(
 export function filterModelItems(models: ModelReference[], query: string) {
 	return models
 		.filter((model) => fuzzyMatch(model.name, query))
-		.slice(0, MAX_DROPDOWN_RESULTS);
-}
-
-export function filterCreativityItems(
-	options: CreativityReference[],
-	query: string,
-) {
-	return options
-		.filter((option) => fuzzyMatch(option.name, query))
 		.slice(0, MAX_DROPDOWN_RESULTS);
 }
 
@@ -214,34 +157,20 @@ export function fuzzyMatch(target: string, query: string): boolean {
 export interface ProviderLabelParts {
 	providerName: string;
 	modelName: string;
-	creativityBadge: string;
 }
 
 export function getProviderLabelParts(
 	providerLabel: string,
 ): ProviderLabelParts {
 	const parts = providerLabel.split(" · ");
-	const last = parts[parts.length - 1]?.trim() || "";
-	const creativityBadge =
-		parts.length > 2 &&
-		getCreativityOptions().some((option) => option.name === last)
-			? parts.pop()!.trim()
-			: "";
 	return {
 		providerName: parts.shift() || "",
 		modelName: parts.join(" · ").trim(),
-		creativityBadge,
 	};
 }
 
-export function buildProviderLabel(
-	providerName: string,
-	modelName: string,
-	creativityBadge: string,
-) {
-	const base = [providerName, modelName].filter(Boolean).join(" · ");
-	const extras = [creativityBadge].filter(Boolean).join(" · ");
-	return extras ? `${base} · ${extras}` : base;
+export function buildProviderLabel(providerName: string, modelName: string) {
+	return [providerName, modelName].filter(Boolean).join(" · ");
 }
 
 export function getMentionedFilePaths(tokens: TextToken[]) {

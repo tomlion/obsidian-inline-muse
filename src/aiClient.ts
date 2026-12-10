@@ -33,7 +33,6 @@ export interface IAIModelCapabilities {
 	text: boolean;
 	tools: boolean;
 	vision: boolean;
-	reasoningModes?: string[];
 }
 
 export interface IAIProvider {
@@ -65,48 +64,35 @@ export interface IChatMessage {
 	name?: string;
 }
 
-export interface IAIDocument {
-	content: string;
-	meta?: Record<string, any>;
-}
-
-export interface IAIProvidersRetrievalChunk {
-	content: string;
-	document: IAIDocument;
-}
-
-export interface IAIProvidersRetrievalProgressInfo {
-	totalDocuments: number;
-	totalChunks: number;
-	processedDocuments: IAIDocument[];
-	processedChunks: IAIProvidersRetrievalChunk[];
-	processingType: "embedding";
-}
-
-export interface IAIProvidersRetrievalParams {
-	query: string;
-	documents: IAIDocument[];
-	embeddingProvider?: IAIProvider;
-	onProgress?: (progress: IAIProvidersRetrievalProgressInfo) => void;
-	abortController?: AbortController;
-}
-
-export interface IAIProvidersRetrievalResult {
-	content: string;
-	score: number;
-	document: IAIDocument;
-}
-
 export type IAIProvidersTextProgressCallback = (
 	chunk: string,
 	accumulatedText: string,
 ) => void;
 
+export type VaultAccessMode = "off" | "read" | "write";
+
+export interface IVaultToolActivity {
+	tool: string;
+	target: string;
+	kind: "read" | "search" | "write";
+}
+
+export interface ICliSessionOptions {
+	resumeId?: string;
+	onSessionId?: (sessionId: string) => void;
+}
+
 export interface IAIProvidersExecuteParamsBase {
 	provider: IAIProvider;
 	model?: string;
-	reasoningMode?: string;
 	images?: string[];
+	vaultAccess?: {
+		rootPath?: string;
+		vaultName?: string;
+		mode: "read" | "write";
+	};
+	cliSession?: ICliSessionOptions;
+	onToolActivity?: (activity: IVaultToolActivity) => void;
 	options?: {
 		temperature?: number;
 		max_tokens?: number;
@@ -152,103 +138,33 @@ export interface IAIProvidersService {
 	}): Record<string, IAIModelCapabilities | null>;
 	checkCompatibility(requiredVersion: number): void;
 	migrateProvider(provider: IAIProvider): Promise<IAIProvider | false>;
-	retrieve(
-		params: IAIProvidersRetrievalParams,
-	): Promise<IAIProvidersRetrievalResult[]>;
 }
 
 let providersGetter: () => IAIProvider[] = () => [];
+let remoteBridgeGetter: () =>
+	| import("./interfaces").RemoteBridgeSettings
+	| undefined = () => undefined;
 
 export function setBuiltinProvidersSource(getter: () => IAIProvider[]) {
 	providersGetter = getter;
 }
 
-export function supportsVersion(
-	service: Pick<IAIProvidersService, "version"> | null | undefined,
-	requiredVersion: number,
-): boolean {
-	return (
-		typeof service?.version === "number" &&
-		service.version >= requiredVersion
-	);
+export function setRemoteBridgeSource(
+	getter: () => import("./interfaces").RemoteBridgeSettings | undefined,
+) {
+	remoteBridgeGetter = getter;
 }
 
-export function recommendedPluginVersionForApi(apiVersion: number): string {
-	return apiVersion >= 5 ? "1.12.0+" : "1.11.0+";
-}
-
-function tokenizeForLocalSearch(text: string): string[] {
-	const lowered = text.toLowerCase();
-	const words = lowered.match(/[a-z0-9_]{2,}/g) ?? [];
-	const cjkRuns = lowered.match(/[\u4e00-\u9fff]{2,}/g) ?? [];
-	const bigrams: string[] = [];
-	for (const run of cjkRuns) {
-		for (let i = 0; i < run.length - 1; i++) {
-			bigrams.push(run.slice(i, i + 2));
-		}
-	}
-	return [...new Set([...words, ...bigrams])];
-}
-
-function appendParagraphChunk(
-	chunks: string[],
-	current: string,
-	trimmed: string,
-	maxLen: number,
-): string {
-	if (current && current.length + trimmed.length + 2 > maxLen) {
-		chunks.push(current);
-		return trimmed;
-	}
-	return current ? `${current}\n\n${trimmed}` : trimmed;
-}
-
-function splitIntoChunks(content: string, maxLen = 900): string[] {
-	const chunks: string[] = [];
-	let current = "";
-	for (const para of content.split(/\n{2,}/)) {
-		const trimmed = para.trim();
-		if (trimmed) {
-			current = appendParagraphChunk(chunks, current, trimmed, maxLen);
-		}
-	}
-	if (current) chunks.push(current);
-	return chunks;
-}
-
-function scoreChunkAgainstTokens(chunk: string, queryTokens: string[]): number {
-	if (queryTokens.length === 0) return 0.1;
-	const lower = chunk.toLowerCase();
-	let hits = 0;
-	for (const token of queryTokens) {
-		if (lower.includes(token)) hits += 1;
-	}
-	return hits / queryTokens.length;
-}
-
-function retrieveLocalChunks(
-	params: IAIProvidersRetrievalParams,
-): IAIProvidersRetrievalResult[] {
-	const queryTokens = tokenizeForLocalSearch(params.query || "");
-	const results: IAIProvidersRetrievalResult[] = [];
-
-	for (const doc of params.documents) {
-		for (const chunk of splitIntoChunks(doc.content || "")) {
-			results.push({
-				content: chunk,
-				score: scoreChunkAgainstTokens(chunk, queryTokens),
-				document: doc,
-			});
-		}
-	}
-
-	return results.sort((a, b) => b.score - a.score);
+export function getRemoteBridgeSettings():
+	| import("./interfaces").RemoteBridgeSettings
+	| undefined {
+	return remoteBridgeGetter();
 }
 
 function createBuiltinService(): IAIProvidersService {
 	return {
 		version: 5,
-		pluginVersion: "builtin-1.1.0",
+		pluginVersion: "builtin-1.2.0",
 		get providers() {
 			return providersGetter();
 		},
@@ -275,9 +191,6 @@ function createBuiltinService(): IAIProvidersService {
 		async migrateProvider(provider) {
 			return provider;
 		},
-		async retrieve(params) {
-			return retrieveLocalChunks(params);
-		},
 	};
 }
 
@@ -287,7 +200,6 @@ export async function initAI(
 	_app: App,
 	_plugin: Plugin,
 	onDone: () => Promise<void>,
-	_options?: { minVersion?: number; disableFallback?: boolean },
 ): Promise<void> {
 	await onDone();
 }

@@ -1,10 +1,13 @@
 import type { Editor } from "obsidian";
 import { waitForAI } from "./aiClient";
-import type { IAIProvider, IAIProvidersService } from "./aiClient";
+import type {
+	IAIProvider,
+	IAIProvidersService,
+	IVaultToolActivity,
+	VaultAccessMode,
+} from "./aiClient";
 import type LocalGPT from "./main";
 import { I18n } from "./i18n";
-import { CREATIVITY } from "./defaultSettings";
-import { getEffectiveCreativityKey } from "./temperature";
 import { extractImagesFromSelection } from "./selectionImages";
 import { resolveExecutionProvider } from "./providerRequest";
 import {
@@ -16,16 +19,46 @@ import { createPaletteFileSource } from "./ui/actionPaletteFiles";
 import { getActionIdentifier, getRunnableActions } from "./actionUtils";
 import {
 	buildDiscussionMessages,
+	buildVaultMapSummary,
 	executeDiscussionTurn,
+	extractSurroundingNoteContext,
 	getDiscussionSettings,
 	loadDirectContextFiles,
-	resolveDiscussionContextBudget,
 	type DiscussionMessage,
 } from "./discussionChat";
 import {
 	hideDiscussionPalette,
 	showDiscussionPalette,
 } from "./ui/discussionPalettePlugin";
+import { isRemoteVaultAccessEnabled } from "./remoteBridge";
+
+interface CliSessionTracker {
+	id: string | null;
+	providerKey: string;
+	systemKey: string;
+	workspaceGroup: "off" | "vault";
+	sentContextFiles: Set<string>;
+}
+
+function createCliSessionTracker(): CliSessionTracker {
+	return {
+		id: null,
+		providerKey: "",
+		systemKey: "",
+		workspaceGroup: "off",
+		sentContextFiles: new Set(),
+	};
+}
+
+function resolveVaultBasePath(plugin: LocalGPT): string | undefined {
+	const adapter = plugin.app?.vault?.adapter as
+		| { getBasePath?: () => string }
+		| undefined;
+	const basePath = adapter?.getBasePath?.();
+	return typeof basePath === "string" && basePath.trim()
+		? basePath.trim()
+		: undefined;
+}
 
 async function fetchProviderList() {
 	try {
@@ -169,16 +202,122 @@ function applyDiscussionResultToEditor(
 	);
 }
 
+function canResumeCliSession(
+	tracker: CliSessionTracker,
+	provider: IAIProvider,
+	systemKey: string,
+	workspaceGroup: "off" | "vault",
+): boolean {
+	const isCli =
+		provider.type === "antigravity-cli" || provider.type === "claude-cli";
+	const providerKey = `${provider.id}:${provider.model ?? ""}`;
+	return (
+		isCli &&
+		workspaceGroup === "vault" &&
+		Boolean(tracker.id) &&
+		tracker.providerKey === providerKey &&
+		tracker.systemKey === systemKey &&
+		tracker.workspaceGroup === workspaceGroup
+	);
+}
+
+function appendDeltaContextToLatestUser(
+	history: Pick<DiscussionMessage, "role" | "content">[],
+	deltaContext: string,
+): Pick<DiscussionMessage, "role" | "content">[] {
+	if (!deltaContext.trim() || history.length === 0) return history;
+	const copy = history.map((m) => ({ ...m }));
+	const last = copy[copy.length - 1];
+	last.content = `<newly_attached_context>\n${deltaContext.trim()}\n</newly_attached_context>\n\n${last.content}`;
+	return copy;
+}
+
+async function prepareTurnSessionState(params: {
+	plugin: LocalGPT;
+	provider: IAIProvider;
+	tracker: CliSessionTracker;
+	history: Pick<DiscussionMessage, "role" | "content">[];
+	contextFiles: string[];
+	systemPrompt?: string;
+	workspaceGroup: "off" | "vault";
+}): Promise<{
+	resuming: boolean;
+	effectiveHistory: Pick<DiscussionMessage, "role" | "content">[];
+	customContext: string;
+	vaultMap: string;
+}> {
+	const systemKey = (params.systemPrompt || "").trim();
+	const { tracker, provider, workspaceGroup } = params;
+	const resuming = canResumeCliSession(
+		tracker,
+		provider,
+		systemKey,
+		workspaceGroup,
+	);
+
+	if (resuming) {
+		const newFiles = params.contextFiles.filter(
+			(f) => !tracker.sentContextFiles.has(f),
+		);
+		let effectiveHistory = params.history;
+		if (newFiles.length > 0) {
+			const delta = await loadDirectContextFiles(
+				params.plugin.app,
+				newFiles,
+			);
+			effectiveHistory = appendDeltaContextToLatestUser(
+				params.history,
+				delta,
+			);
+			newFiles.forEach((f) => tracker.sentContextFiles.add(f));
+		}
+		return {
+			resuming: true,
+			effectiveHistory,
+			customContext: "",
+			vaultMap: "",
+		};
+	}
+
+	tracker.id = null;
+	tracker.providerKey = `${provider.id}:${provider.model ?? ""}`;
+	tracker.systemKey = systemKey;
+	tracker.workspaceGroup = workspaceGroup;
+	tracker.sentContextFiles = new Set(params.contextFiles);
+	const customContext = await loadDirectContextFiles(
+		params.plugin.app,
+		params.contextFiles,
+	);
+	const mdFiles = params.plugin.app.vault?.getMarkdownFiles?.() ?? [];
+	const vaultMap =
+		workspaceGroup === "vault"
+			? buildVaultMapSummary(mdFiles.map((f) => f.path))
+			: "";
+	return {
+		resuming: false,
+		effectiveHistory: params.history,
+		customContext,
+		vaultMap,
+	};
+}
+
 async function runDiscussionTurn(params: {
 	plugin: LocalGPT;
 	rawSelectedText: string;
+	surroundingBefore: string;
+	surroundingAfter: string;
+	vaultRootPath?: string;
+	canUseVaultAccess: boolean;
+	cliSessionTracker: CliSessionTracker;
 	sessionProviderId: () => string | undefined;
 	sessionModel: () => string | null;
 	history: Pick<DiscussionMessage, "role" | "content">[];
 	contextFiles: string[];
 	systemPrompt?: string;
+	vaultAccessMode: VaultAccessMode;
 	abortController: AbortController;
 	onStreamUpdate: (rawText: string) => void;
+	onToolActivity?: (activity: IVaultToolActivity) => void;
 }): Promise<string> {
 	const { cleanedText, imagesInBase64 } = await extractImagesFromSelection(
 		params.plugin.app,
@@ -187,53 +326,82 @@ async function runDiscussionTurn(params: {
 	const service = await (await waitForAI()).promise;
 	const chosenProviderId =
 		params.sessionProviderId() || params.plugin.settings.aiProviders.main;
-	const chosenModel = params.sessionModel();
 	const provider = resolveExecutionProvider(
 		service,
 		params.plugin.settings,
 		imagesInBase64.length > 0,
 		undefined,
 		chosenProviderId,
-		chosenModel,
+		params.sessionModel(),
 		chosenProviderId,
 	);
 
-	const budget = resolveDiscussionContextBudget(params.plugin.settings);
-	const customContext = await loadDirectContextFiles(
-		params.plugin.app,
-		params.contextFiles,
-		budget,
-	);
+	const vaultAccess =
+		params.canUseVaultAccess && params.vaultAccessMode !== "off"
+			? {
+					rootPath: params.vaultRootPath,
+					vaultName: params.plugin.app?.vault?.getName?.(),
+					mode: params.vaultAccessMode,
+				}
+			: undefined;
+	const workspaceGroup: "off" | "vault" = vaultAccess ? "vault" : "off";
+	const state = await prepareTurnSessionState({
+		plugin: params.plugin,
+		provider,
+		tracker: params.cliSessionTracker,
+		history: params.history,
+		contextFiles: params.contextFiles,
+		systemPrompt: params.systemPrompt,
+		workspaceGroup,
+	});
 
-	const activeFilePath = params.plugin.app.workspace.getActiveFile()?.path;
 	const messages = buildDiscussionMessages({
 		systemPrompt: params.systemPrompt,
 		selectedText: cleanedText,
-		customContext,
-		activeFilePath,
-		messages: params.history,
+		customContext: state.customContext,
+		activeFilePath: params.plugin.app.workspace.getActiveFile()?.path,
+		surroundingBefore: params.surroundingBefore,
+		surroundingAfter: params.surroundingAfter,
+		vaultMap: state.vaultMap,
+		messages: state.effectiveHistory,
 		imagesInBase64,
 	});
-
-	const creativityKey =
-		params.plugin.actionPaletteCreativityKey ??
-		getEffectiveCreativityKey(params.plugin.settings);
-	const temperature = CREATIVITY[creativityKey]?.temperature ?? null;
 
 	return executeDiscussionTurn({
 		aiProviders: service,
 		provider,
-		settings: params.plugin.settings,
 		messages,
-		temperature,
+		vaultAccess,
+		cliSession: vaultAccess
+			? {
+					resumeId: state.resuming
+						? (params.cliSessionTracker.id ?? undefined)
+						: undefined,
+					onSessionId: (sid) => {
+						params.cliSessionTracker.id = sid;
+					},
+				}
+			: undefined,
 		abortController: params.abortController,
 		onUpdate: params.onStreamUpdate,
+		onToolActivity: params.onToolActivity,
 	});
+}
+
+function resolveOpeningVaultMode(
+	canUseVaultAccess: boolean,
+	settingsDefault: VaultAccessMode,
+	modeOverride?: VaultAccessMode,
+): VaultAccessMode {
+	if (!canUseVaultAccess) return "off";
+	if (modeOverride) return modeOverride;
+	return settingsDefault;
 }
 
 export async function openDiscussionForEditor(
 	plugin: LocalGPT,
 	editor: Editor,
+	modeOverride?: VaultAccessMode,
 ) {
 	// @ts-expect-error Obsidian Editor exposes underlying CM6 EditorView at editor.cm
 	const editorView = editor.cm;
@@ -243,6 +411,15 @@ export async function openDiscussionForEditor(
 	const offsetFrom = editor.posToOffset(cursorFrom);
 	const offsetTo = editor.posToOffset(cursorTo);
 	const widgetPos = editor.posToOffset({ line: cursorFrom.line, ch: 0 });
+	const surrounding = extractSurroundingNoteContext(
+		editor.getValue?.() ?? "",
+		offsetFrom,
+		offsetTo,
+	);
+	const vaultRootPath = resolveVaultBasePath(plugin);
+	const canUseVaultAccess =
+		Boolean(vaultRootPath) ||
+		isRemoteVaultAccessEnabled(plugin.settings.remoteBridge);
 
 	let trackerId: string | null = trackSelectionRange(
 		editorView,
@@ -256,15 +433,23 @@ export async function openDiscussionForEditor(
 	};
 
 	const discussionSettings = getDiscussionSettings(plugin.settings);
+	const initialVaultAccessMode = resolveOpeningVaultMode(
+		canUseVaultAccess,
+		discussionSettings.vaultAccessMode ?? "read",
+		modeOverride,
+	);
 	const badge = await resolveInitialProviderBadge(plugin);
 	let sessionProviderId = badge.providerId;
 	let sessionModel: string | null = badge.modelName || null;
+	const cliSessionTracker = createCliSessionTracker();
 
 	showDiscussionPalette(editorView, widgetPos, {
 		selectedText: rawSelectedText,
 		canReplaceSelection: Boolean(rawSelectedText),
 		initialContextFiles: [...discussionSettings.defaultContextFiles],
 		pinnedContextFiles: [...discussionSettings.defaultContextFiles],
+		initialVaultAccessMode,
+		canUseVaultAccess,
 		onTogglePinFile: (filePath) => togglePinnedFile(plugin, filePath),
 		createFileSource: () => createPaletteFileSource(plugin.app.vault),
 		getProviders: () => fetchProviderList(),
@@ -292,6 +477,11 @@ export async function openDiscussionForEditor(
 			runDiscussionTurn({
 				plugin,
 				rawSelectedText,
+				surroundingBefore: surrounding.before,
+				surroundingAfter: surrounding.after,
+				vaultRootPath,
+				canUseVaultAccess,
+				cliSessionTracker,
 				sessionProviderId: () => sessionProviderId,
 				sessionModel: () => sessionModel,
 				...turnParams,

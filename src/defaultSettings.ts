@@ -3,14 +3,9 @@ import type { LocalGPTSettings } from "./interfaces";
 export const DEFAULT_SETTINGS: LocalGPTSettings = {
 	aiProviders: {
 		main: null,
-		embedding: null,
-		vision: null,
 	},
 	actionPalette: {
 		systemPromptActionId: null,
-	},
-	defaults: {
-		contextLimit: "local",
 	},
 	actions: [
 		{
@@ -46,22 +41,6 @@ export const DEFAULT_SETTINGS: LocalGPTSettings = {
 		},
 	],
 	_version: 11,
-};
-
-export const CREATIVITY: Record<string, { temperature?: number }> = {
-	default: {},
-	"": {
-		temperature: 0,
-	},
-	low: {
-		temperature: 0.2,
-	},
-	medium: {
-		temperature: 0.5,
-	},
-	high: {
-		temperature: 1,
-	},
 };
 
 export const SELECTION_KEYWORD = "{{=SELECTION=}}";

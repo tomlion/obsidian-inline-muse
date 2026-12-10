@@ -1,28 +1,16 @@
 import { resolveActionModel } from "./actionModels";
 import { Notice } from "obsidian";
 import type { IAIProvider, IAIProvidersService } from "./aiClient";
-import { resolveTemperature } from "./temperature";
 import { I18n } from "./i18n";
 import { logger } from "./logger";
 import { preparePrompt } from "./utils";
-import { resolveReasoningEffort } from "./reasoningEffort";
-import { supportsReasoningApi } from "./aiProvidersCompat";
-import type {
-	LocalGPTAction,
-	LocalGPTSettings,
-	ReasoningSelection,
-} from "./interfaces";
+import type { LocalGPTAction, LocalGPTSettings } from "./interfaces";
 
 interface ProviderRequestOptions {
 	aiProviders: IAIProvidersService;
 	provider: IAIProvider;
-	settings: LocalGPTSettings;
 	prompt: string;
 	system?: string;
-	temperature?: number | null;
-	reasoningEffort?: LocalGPTAction["reasoningEffort"];
-	reasoningSelection?: ReasoningSelection;
-	onReasoningResolved?: (provider: IAIProvider, mode?: string) => void;
 	selectedText: string;
 	context: string;
 	imagesInBase64: string[];
@@ -33,20 +21,12 @@ interface ProviderRequestOptions {
 export function selectProvider(
 	aiProviders: IAIProvidersService,
 	settings: LocalGPTSettings,
-	hasImages: boolean,
 	overrideProviderId?: string | null,
 ): IAIProvider {
-	const visionCandidate = hasImages
-		? aiProviders.providers.find(
-				(p: IAIProvider) => p.id === settings.aiProviders.vision,
-			)
-		: undefined;
 	const preferredProviderId = overrideProviderId || settings.aiProviders.main;
-	const fallback = aiProviders.providers.find(
-		(p) => p.id === preferredProviderId,
-	);
-
-	const provider = visionCandidate || fallback;
+	const provider =
+		aiProviders.providers.find((p) => p.id === preferredProviderId) ||
+		aiProviders.providers[0];
 	if (!provider) {
 		throw new Error("No AI provider found");
 	}
@@ -70,35 +50,11 @@ export function overrideProviderModel(
 	return provider;
 }
 
-function resolveRequestReasoningMode(
-	aiProviders: IAIProvidersService,
-	provider: IAIProvider,
-	settings: LocalGPTSettings,
-	reasoningEffort: LocalGPTAction["reasoningEffort"] | undefined,
-	reasoningSelection: ReasoningSelection | undefined,
-): string | undefined {
-	const selectedMode =
-		reasoningSelection?.providerId === provider.id &&
-		reasoningSelection.model === provider.model
-			? reasoningSelection.mode
-			: reasoningEffort;
-	const effort = resolveReasoningEffort(provider, settings, selectedMode);
-	if (effort && !supportsReasoningApi(aiProviders)) {
-		return undefined;
-	}
-	return effort;
-}
-
 export async function executeProviderRequest({
 	aiProviders,
 	provider,
-	settings,
 	prompt,
 	system,
-	temperature,
-	reasoningEffort,
-	reasoningSelection,
-	onReasoningResolved,
 	selectedText,
 	context,
 	imagesInBase64,
@@ -106,34 +62,13 @@ export async function executeProviderRequest({
 	onUpdate,
 }: ProviderRequestOptions): Promise<string> {
 	if (abortController.signal.aborted) return "";
-	const resolvedTemperature = resolveTemperature(settings, temperature);
-	const effort = resolveRequestReasoningMode(
-		aiProviders,
-		provider,
-		settings,
-		reasoningEffort,
-		reasoningSelection,
-	);
 	try {
-		const reasoningApi = supportsReasoningApi(aiProviders);
-		// Never call checkCompatibility above the live service version.
-		if (effort && reasoningApi) {
-			aiProviders.checkCompatibility(5);
-		}
-		if (reasoningApi) {
-			onReasoningResolved?.(provider, effort);
-		}
 		return await aiProviders.execute({
-			...(effort ? { reasoningMode: effort } : {}),
 			provider,
 			prompt: preparePrompt(prompt, selectedText, context),
 			images: imagesInBase64,
 			systemPrompt: system,
-			options: {
-				...(resolvedTemperature === undefined
-					? {}
-					: { temperature: resolvedTemperature }),
-			},
+			options: {},
 			onProgress: (_chunk: string, accumulatedText: string) => {
 				if (!abortController.signal.aborted) onUpdate(accumulatedText);
 			},
@@ -157,7 +92,7 @@ export function resolveExecutionProvider(
 ): IAIProvider {
 	if (selection) return resolveActionModel(service, selection, hasImages);
 	return overrideProviderModel(
-		selectProvider(service, settings, hasImages, overrideProviderId),
+		selectProvider(service, settings, overrideProviderId),
 		overrideProviderId,
 		paletteModel,
 		paletteModelProviderId,

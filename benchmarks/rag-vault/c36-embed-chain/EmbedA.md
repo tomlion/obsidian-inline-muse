@@ -1,3 +1,0 @@
-# EmbedA
-
-Embeds ![[EmbedB]].

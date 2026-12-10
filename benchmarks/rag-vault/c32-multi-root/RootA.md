@@ -1,3 +1,0 @@
-# RootA
-
-Go to [[LeafA]].

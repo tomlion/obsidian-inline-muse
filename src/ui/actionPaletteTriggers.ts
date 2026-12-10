@@ -74,16 +74,13 @@ export function checkForCommandTrigger(context: TriggerContext) {
 	}
 
 	if (
-		["provider", "model", "creativity", "system", "reasoning"].includes(
-			context.state.activeDropdown,
-		)
+		["provider", "model", "system"].includes(context.state.activeDropdown)
 	) {
 		context.hideDropdown();
 	}
 
 	context.state.filteredItems = filterAvailableCommands(
 		commandContext.textAfterCommand,
-		context.options.includeReasoning?.() ?? true,
 	);
 	showDropdownItems(context, "command");
 }

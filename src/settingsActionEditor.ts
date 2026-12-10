@@ -6,16 +6,9 @@ import {
 	encodeActionModelSelection,
 } from "./actionModels";
 import { I18n } from "./i18n";
-import {
-	isReasoningEffort,
-	reasoningEffortOptionsFromSources,
-	type ReasoningModeSource,
-} from "./reasoningEffort";
 import { ensureActionId } from "./actionUtils";
 
 interface RenderActionEditorOptions {
-	reasoningModes?: string[];
-	reasoningModeSources?: ReasoningModeSource[];
 	actionModelChoices?: ActionModelChoice[];
 	container: HTMLElement;
 	plugin: LocalGPT;
@@ -23,12 +16,9 @@ interface RenderActionEditorOptions {
 	isExistingAction: boolean;
 	closeActionEditor: (scrollAction?: LocalGPTAction) => void;
 	addNewAction: (action: LocalGPTAction) => Promise<void>;
-	dropCommunityLinkIfModified: (action: LocalGPTAction) => void;
 }
 
 export function renderActionEditor({
-	reasoningModes = [],
-	reasoningModeSources,
 	actionModelChoices = [],
 	container,
 	plugin,
@@ -36,7 +26,6 @@ export function renderActionEditor({
 	isExistingAction,
 	closeActionEditor,
 	addNewAction,
-	dropCommunityLinkIfModified,
 }: RenderActionEditorOptions) {
 	new Setting(container)
 		.setName(I18n.t("settings.actionName"))
@@ -85,72 +74,6 @@ export function renderActionEditor({
 			});
 		});
 
-	const modeSources =
-		reasoningModeSources ??
-		reasoningModes.map((mode) => ({ mode, providerNames: [] }));
-	const knownModes = modeSources.map((source) => source.mode);
-
-	new Setting(container)
-		.setName(I18n.t("settings.reasoningEffort"))
-		.setDesc(I18n.t("settings.reasoningEffortDesc"))
-		.addDropdown((dropdown) =>
-			dropdown
-				.addOption("", I18n.t("settings.reasoningEffortInherit"))
-				.addOptions(reasoningEffortOptionsFromSources(modeSources))
-				.addOptions(
-					actionToEdit.reasoningEffort &&
-						actionToEdit.reasoningEffort !== "default" &&
-						!knownModes.includes(actionToEdit.reasoningEffort)
-						? {
-								[actionToEdit.reasoningEffort]: `${actionToEdit.reasoningEffort} (${I18n.t("settings.reasoningUnavailable")})`,
-							}
-						: {},
-				)
-				.setValue(actionToEdit.reasoningEffort ?? "")
-				.onChange((value) => {
-					if (
-						(isReasoningEffort(value) &&
-							knownModes.includes(value)) ||
-						value === "default"
-					) {
-						actionToEdit.reasoningEffort = value;
-					} else {
-						delete actionToEdit.reasoningEffort;
-					}
-				}),
-		);
-
-	new Setting(container)
-		.setName(I18n.t("settings.creativity"))
-		.setDesc(I18n.t("settings.creativityDesc"))
-		.addDropdown((dropdown) => {
-			dropdown
-				.addOption("inherit", I18n.t("settings.creativityInherit"))
-				.addOption("default", I18n.t("settings.creativityDefault"))
-				.addOption("0", I18n.t("settings.creativityNone"))
-				.addOption("0.2", I18n.t("settings.creativityLow"))
-				.addOption("0.5", I18n.t("settings.creativityMedium"))
-				.addOption("1", I18n.t("settings.creativityHigh"));
-			const value = actionToEdit.temperature;
-			if (typeof value === "number" && ![0, 0.2, 0.5, 1].includes(value))
-				dropdown.addOption(String(value), String(value));
-			dropdown
-				.setValue(
-					value === undefined
-						? "inherit"
-						: value === null
-							? "default"
-							: String(value),
-				)
-				.onChange((selection) => {
-					if (selection === "inherit")
-						delete actionToEdit.temperature;
-					else
-						actionToEdit.temperature =
-							selection === "default" ? null : Number(selection);
-				});
-		});
-
 	const currentModelValue = encodeActionModelSelection(
 		actionToEdit.modelSelection,
 	);
@@ -163,7 +86,7 @@ export function renderActionEditor({
 		.setName(I18n.t("settings.actionModel"))
 		.setDesc(I18n.t("commands.actionPalette.changeActionModel"))
 		.addDropdown((dropdown) => {
-			dropdown.addOption("", I18n.t("settings.reasoningEffortInherit"));
+			dropdown.addOption("", I18n.t("settings.actionModelDefault"));
 			for (const choice of actionModelChoices) {
 				dropdown.addOption(
 					encodeActionModelSelection(choice.selection),
@@ -173,7 +96,7 @@ export function renderActionEditor({
 			if (actionToEdit.modelSelection && !hasCurrentModelChoice) {
 				dropdown.addOption(
 					currentModelValue,
-					`${actionToEdit.modelSelection.providerId} ~ ${actionToEdit.modelSelection.model} (${I18n.t("settings.reasoningUnavailable")})`,
+					`${actionToEdit.modelSelection.providerId} ~ ${actionToEdit.modelSelection.model} (${I18n.t("settings.unavailable")})`,
 				);
 			}
 			dropdown.setValue(currentModelValue).onChange((value) => {
@@ -253,8 +176,6 @@ export function renderActionEditor({
 							);
 							return;
 						}
-
-						dropCommunityLinkIfModified(actionToSave);
 
 						const index = plugin.settings.actions.findIndex(
 							(innerAction) => innerAction === actionToEdit,

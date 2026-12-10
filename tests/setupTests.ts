@@ -12,8 +12,14 @@ HTMLElement.prototype.toggleClass = function (cls: string, force?: boolean) {
 	this.classList.toggle(cls, force);
 };
 
+let mockedRemoteBridgeGetter: () => unknown = () => undefined;
+
 vi.mock("../src/aiClient", () => ({
 	setBuiltinProvidersSource: vi.fn(),
+	setRemoteBridgeSource: vi.fn((getter: () => unknown) => {
+		mockedRemoteBridgeGetter = getter;
+	}),
+	getRemoteBridgeSettings: vi.fn(() => mockedRemoteBridgeGetter()),
 	initAI: vi.fn(
 		async (
 			_app?: unknown,

@@ -1,3 +1,0 @@
-# Target
-
-Root note.

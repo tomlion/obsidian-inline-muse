@@ -1,10 +1,5 @@
-import {
-	getHighlightedItemId,
-	highlightPreferredItem,
-	restorePromptFocus,
-} from "./actionPaletteDom";
+import { highlightPreferredItem, restorePromptFocus } from "./actionPaletteDom";
 import type {
-	CreativityReference,
 	ModelReference,
 	ProviderReference,
 	SystemPromptReference,
@@ -13,20 +8,14 @@ import { CLEAR_SYSTEM_PROMPT_ID } from "./actionPaletteTypes";
 import type { DropdownItem, DropdownKind } from "./actionPaletteTypes";
 import {
 	buildSystemPromptOptions,
-	filterCreativityItems,
 	filterModelItems,
 	filterProviderItems,
 	filterSystemPromptItems,
-	formatCreativityBadgeLabel,
-	getCreativityKeyForBadge,
-	getCreativityOptions,
 } from "./actionPaletteOptions";
 import type { ActionPaletteControllerOptions } from "./actionPaletteController";
 import type { ActionPaletteState } from "./actionPaletteState";
 
 interface SelectionContext {
-	refreshReasoning?(): Promise<void>;
-	resetReasoning?(): void;
 	state: ActionPaletteState;
 	options: ActionPaletteControllerOptions;
 	getCommandQuery(commandName: string): string;
@@ -43,13 +32,11 @@ export async function selectProvider(
 	provider: ProviderReference,
 ) {
 	try {
-		context.resetReasoning?.();
 		await context.options.onProviderChange()?.(provider.id);
 		context.setProviderBadgeLabel(provider.providerName, provider.name);
 		context.options.setProviderId(provider.id);
 		context.state.providerName = provider.providerName;
 		completeCommandSelection(context, "provider");
-		await context.refreshReasoning?.();
 		restorePromptFocus(
 			() => context.options.getContentElement(),
 			context.state.textContent.length,
@@ -66,36 +53,15 @@ export async function selectModel(
 	model: ModelReference,
 ) {
 	try {
-		context.resetReasoning?.();
 		await context.options.onModelChange()?.(model.name);
 		context.setProviderBadgeLabel(context.state.providerName, model.name);
 		completeCommandSelection(context, "model");
-		await context.refreshReasoning?.();
 		restorePromptFocus(
 			() => context.options.getContentElement(),
 			context.state.textContent.length,
 		);
 	} catch (error) {
 		console.error("Error selecting model:", error);
-		context.hideDropdown();
-	}
-	context.commit();
-}
-
-export async function selectCreativity(
-	context: SelectionContext,
-	option: CreativityReference,
-) {
-	try {
-		await context.options.onCreativityChange()?.(option.id);
-		context.state.creativityBadge = formatCreativityBadgeLabel(option.id);
-		context.setProviderBadgeLabel(
-			context.state.providerName,
-			context.state.modelName,
-		);
-		completeCommandSelection(context, "creativity");
-	} catch (error) {
-		console.error("Error selecting creativity:", error);
 		context.hideDropdown();
 	}
 	context.commit();
@@ -184,25 +150,6 @@ export async function showModelDropdown(context: SelectionContext) {
 	);
 }
 
-export async function showCreativityDropdown(context: SelectionContext) {
-	try {
-		context.state.allCreativities = getCreativityOptions();
-		applyCreativityFilter(context);
-		if (context.state.filteredItems.length > 0) {
-			context.state.activeDropdown = "creativity";
-		}
-	} catch (error) {
-		console.error("Error showing creativity dropdown:", error);
-	}
-	context.commit();
-	restorePromptFocus(
-		() => context.options.getContentElement(),
-		context.state.cursorPosition >= 0
-			? context.state.cursorPosition
-			: context.state.textContent.length,
-	);
-}
-
 export async function showSystemDropdown(context: SelectionContext) {
 	const getSystemPrompts = context.options.getSystemPrompts();
 	if (!getSystemPrompts) return;
@@ -248,24 +195,6 @@ export function applyModelFilter(context: SelectionContext) {
 	) {
 		void selectModel(context, matches[0]);
 	}
-}
-
-export function applyCreativityFilter(context: SelectionContext) {
-	if (!context.state.allCreativities.length) return;
-	const query = context.getCommandQuery("creativity");
-	const matches = filterCreativityItems(context.state.allCreativities, query);
-	const highlighted = getHighlightedItemId(context.state, "creativity");
-	context.updateFilteredDropdownItems(matches);
-	highlightPreferredItem(context, "creativity", [
-		highlighted,
-		getCreativityKeyForBadge(context.state.creativityBadge),
-	]);
-	if (!query) return;
-
-	const exact = matches.find(
-		(option) => option.name.toLowerCase() === query.toLowerCase(),
-	);
-	if (exact) void selectCreativity(context, exact);
 }
 
 export function applySystemFilter(context: SelectionContext) {

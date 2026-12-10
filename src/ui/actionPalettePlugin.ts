@@ -1,11 +1,6 @@
 import type { PaletteFileSource } from "./actionPaletteFiles";
 import type { ProviderLabelParts } from "./actionPaletteOptions";
-import type {
-	ActionModelSelection,
-	SavedActionReference,
-	ReasoningSelection,
-	ReasoningPaletteSnapshot,
-} from "../interfaces";
+import type { ActionModelSelection, SavedActionReference } from "../interfaces";
 import {
 	EditorSelection,
 	RangeSetBuilder,
@@ -32,13 +27,10 @@ export interface ActionPaletteOptions {
 	/** Created on mount and disposed with the widget. */
 	createFileSource?: () => PaletteFileSource;
 	providerDetails?: ProviderLabelParts;
-	getReasoningSnapshot?: () => Promise<ReasoningPaletteSnapshot>;
-	includeReasoning?: boolean;
 	onSubmit: (
 		text: string,
 		selectedFiles?: string[],
 		systemPrompt?: string,
-		reasoningSelection?: ReasoningSelection,
 		replaceSelection?: boolean,
 	) => void;
 	onCancel?: () => void;
@@ -83,11 +75,6 @@ export interface ActionPaletteOptions {
 	 * Function to handle model change
 	 */
 	onModelChange?: (model: string, providerId?: string) => Promise<void>;
-	/**
-	 * Function to handle creativity change (palette-only)
-	 * Accepts a key: "", "low", "medium", "high"
-	 */
-	onCreativityChange?: (creativityKey: string) => Promise<void> | void;
 	/**
 	 * Function to get available system prompts
 	 */
@@ -166,16 +153,11 @@ class SvelteActionPaletteWidget extends WidgetType {
 				providerLabel: this.options.modelLabel || "",
 				providerDetails: this.options.providerDetails,
 				providerId: this.options.providerId,
-				getReasoningSnapshot: this.options.getReasoningSnapshot,
-				includeReasoning:
-					this.options.includeReasoning !== false &&
-					Boolean(this.options.getReasoningSnapshot),
 				getFiles: this.fileSource?.getFiles ?? this.options.getFiles,
 				getProviders: this.options.getProviders,
 				onProviderChange: this.options.onProviderChange,
 				getModels: this.options.getModels,
 				onModelChange: this.options.onModelChange,
-				onCreativityChange: this.options.onCreativityChange,
 				getSystemPrompts: this.options.getSystemPrompts,
 				selectedSystemPromptId: this.options.selectedSystemPromptId,
 				onSystemPromptChange: this.options.onSystemPromptChange,
@@ -187,14 +169,12 @@ class SvelteActionPaletteWidget extends WidgetType {
 					text: string;
 					selectedFiles: string[];
 					systemPrompt?: string;
-					reasoningSelection?: ReasoningSelection;
 					replaceSelection?: boolean;
 				}) => {
 					this.options.onSubmit?.(
 						event.text,
 						event.selectedFiles,
 						event.systemPrompt,
-						event.reasoningSelection,
 						event.replaceSelection,
 					);
 				},

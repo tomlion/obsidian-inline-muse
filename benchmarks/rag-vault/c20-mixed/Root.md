@@ -1,3 +1,0 @@
-# Root
-
-Forward to [[ChainDoc]].

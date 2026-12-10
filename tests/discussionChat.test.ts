@@ -3,12 +3,13 @@ import { TFile, type App } from "obsidian";
 import {
 	DEFAULT_DISCUSSION_SYSTEM_PROMPT,
 	buildDiscussionMessages,
+	buildVaultMapSummary,
 	detectAtMentionQuery,
 	executeDiscussionTurn,
+	extractSurroundingNoteContext,
 	extractThinkingAndAnswer,
 	loadDirectContextFiles,
 } from "../src/discussionChat";
-import type { LocalGPTSettings } from "../src/interfaces";
 
 vi.mock("obsidian");
 
@@ -141,13 +142,6 @@ describe("discussionChat", () => {
 			return "First draft";
 		});
 
-		const settings: LocalGPTSettings = {
-			aiProviders: { main: "p1", embedding: null, vision: null },
-			defaults: { creativity: "medium" },
-			actions: [],
-			_version: 11,
-		};
-
 		const result = await executeDiscussionTurn({
 			aiProviders: {
 				version: 5,
@@ -161,12 +155,10 @@ describe("discussionChat", () => {
 				type: "gemini",
 				model: "gemini-2.5-pro",
 			},
-			settings,
 			messages: [
 				{ role: "system", content: "sys" },
 				{ role: "user", content: "hello" },
 			],
-			temperature: 0.5,
 			abortController: new AbortController(),
 			onUpdate: (acc) => updates.push(acc),
 		});
@@ -179,7 +171,7 @@ describe("discussionChat", () => {
 					{ role: "system", content: "sys" },
 					{ role: "user", content: "hello" },
 				],
-				options: { temperature: 0.5 },
+				options: {},
 			}),
 		);
 	});
@@ -198,5 +190,36 @@ describe("discussionChat", () => {
 			query: "设定",
 		});
 		expect(detectAtMentionQuery("email@example.com", 17)).toBeNull();
+	});
+
+	it("extracts surrounding note context and builds lightweight vault map", () => {
+		const note = "Before paragraph one.\nSelected line.\nAfter paragraph two.";
+		const start = note.indexOf("Selected line.");
+		const end = start + "Selected line.".length;
+		const surrounding = extractSurroundingNoteContext(note, start, end, 100);
+		expect(surrounding.before).toBe("Before paragraph one.");
+		expect(surrounding.after).toBe("After paragraph two.");
+
+		const map = buildVaultMapSummary([
+			".obsidian/plugins.json",
+			"notes/b.md",
+			"notes/a.md",
+			"notes/a.md",
+			"chapters/ch1.md",
+		]);
+		expect(map).toBe("chapters/ch1.md\nnotes/a.md\nnotes/b.md");
+
+		const messages = buildDiscussionMessages({
+			selectedText: "Selected line.",
+			customContext: "",
+			activeFilePath: "chapters/ch1.md",
+			surroundingBefore: surrounding.before,
+			surroundingAfter: surrounding.after,
+			vaultMap: map,
+			messages: [{ role: "user", content: "Expand" }],
+		});
+		expect(messages[0].content).toContain("<vault_files>");
+		expect(messages[0].content).toContain("<surrounding_context_before>");
+		expect(messages[0].content).toContain("<surrounding_context_after>");
 	});
 });

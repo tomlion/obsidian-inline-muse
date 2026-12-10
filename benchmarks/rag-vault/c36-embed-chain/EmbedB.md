@@ -1,3 +1,0 @@
-# EmbedB
-
-Go to [[Answer]].

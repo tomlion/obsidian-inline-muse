@@ -1,11 +1,10 @@
-import { Notice, Platform, Setting, setIcon } from "obsidian";
+import { Platform, Setting, setIcon } from "obsidian";
 import Sortable from "sortablejs";
 import type LocalGPT from "./main";
 import type { ActionModelChoice, LocalGPTAction } from "./interfaces";
 import { I18n } from "./i18n";
-import type { ReasoningModeSource } from "./reasoningEffort";
 import { isSeparatorAction, moveAction } from "./actionUtils";
-import { buildActionDescription, buildSharingString } from "./settingsTabUtils";
+import { buildActionDescription } from "./settingsTabUtils";
 import {
 	getScrollableParent,
 	smoothScrollToTarget,
@@ -21,19 +20,15 @@ interface PendingActionScroll {
 }
 
 interface RenderActionsListOptions {
-	reasoningModes?: string[];
-	reasoningModeSources?: ReasoningModeSource[];
 	actionModelChoices?: ActionModelChoice[];
 	containerEl: HTMLElement;
 	plugin: LocalGPT;
 	editExistingAction?: LocalGPTAction;
-	defaultCommunityActionsLanguage: string;
 	getPendingScroll: () => PendingActionScroll | undefined;
 	setPendingScroll: (pendingScroll?: PendingActionScroll) => void;
 	restoreScrollPosition: (anchor: HTMLElement) => void;
 	closeActionEditor: (scrollAction?: LocalGPTAction) => void;
 	addNewAction: (action: LocalGPTAction) => Promise<void>;
-	dropCommunityLinkIfModified: (action: LocalGPTAction) => void;
 	startEditingAction: (action: LocalGPTAction) => void;
 	display: () => Promise<void> | void;
 }
@@ -172,8 +167,6 @@ export function renderActionsList(options: RenderActionsListOptions) {
 			actionRow.controlEl.remove();
 			actionRow.infoEl.empty();
 			renderActionEditorForm({
-				reasoningModes: options.reasoningModes,
-				reasoningModeSources: options.reasoningModeSources,
 				actionModelChoices: options.actionModelChoices,
 				container: actionRow.infoEl,
 				plugin: options.plugin,
@@ -181,8 +174,6 @@ export function renderActionsList(options: RenderActionsListOptions) {
 				isExistingAction: true,
 				closeActionEditor: options.closeActionEditor,
 				addNewAction: options.addNewAction,
-				dropCommunityLinkIfModified:
-					options.dropCommunityLinkIfModified,
 			});
 			const target =
 				actionRow.infoEl.querySelector(".setting-item") ??
@@ -198,19 +189,6 @@ export function renderActionsList(options: RenderActionsListOptions) {
 		}
 
 		actionRow.setName(action.name).setDesc("");
-		if (action.community && actionRow.nameEl) {
-			const nameEl = actionRow.nameEl;
-			const nameText = nameEl.textContent ?? "";
-			nameEl.empty();
-			nameEl.createSpan({
-				cls: "local-gpt-action-name-label",
-				text: nameText,
-			});
-			nameEl.createSpan({
-				cls: "local-gpt-community-actions-status local-gpt-action-community-status local-gpt-is-installed",
-				text: I18n.t("settings.communityActionsBadge"),
-			});
-		}
 
 		const handle = actionRow.settingEl.createDiv("local-gpt-drag-handle");
 		setIcon(handle, "grip-vertical");
@@ -218,23 +196,11 @@ export function renderActionsList(options: RenderActionsListOptions) {
 
 		addMobileMoveButtons(actionRow, actionIndex);
 
-		const sharingString = buildSharingString(
-			action,
-			options.defaultCommunityActionsLanguage,
+		actionRow.addButton((button) =>
+			button.setButtonText(I18n.t("settings.edit")).onClick(async () => {
+				options.startEditingAction(action);
+			}),
 		);
-
-		actionRow
-			.addButton((button) =>
-				button.setIcon("copy").onClick(async () => {
-					navigator.clipboard.writeText(sharingString);
-					new Notice(I18n.t("notices.copied"));
-				}),
-			)
-			.addButton((button) =>
-				button.setButtonText("Edit").onClick(async () => {
-					options.startEditingAction(action);
-				}),
-			);
 
 		actionRow.descEl.innerHTML = buildActionDescription(action);
 

@@ -12,12 +12,15 @@
 		extractThinkingAndAnswer,
 		type DiscussionMessage,
 	} from "../discussionChat";
+	import type { IVaultToolActivity, VaultAccessMode } from "../aiClient";
 	import { filterAvailableFiles } from "./actionPaletteOptions";
 
 	export let selectedText = "";
 	export let canReplaceSelection = false;
 	export let initialContextFiles: string[] = [];
 	export let pinnedContextFiles: string[] = [];
+	export let initialVaultAccessMode: VaultAccessMode = "off";
+	export let canUseVaultAccess = false;
 	export let onTogglePinFile:
 		| ((filePath: string) => Promise<string[]> | string[])
 		| undefined = undefined;
@@ -42,8 +45,10 @@
 		history: Pick<DiscussionMessage, "role" | "content">[];
 		contextFiles: string[];
 		systemPrompt?: string;
+		vaultAccessMode: VaultAccessMode;
 		abortController: AbortController;
 		onStreamUpdate: (rawText: string) => void;
+		onToolActivity?: (activity: IVaultToolActivity) => void;
 	}) => Promise<string>;
 	export let onApplyText: (params: {
 		text: string;
@@ -52,7 +57,16 @@
 	}) => void;
 	export let onClose: () => void;
 
-	type PickerMode = "none" | "file" | "provider" | "model";
+	type PickerMode = "none" | "file" | "mode" | "provider" | "model";
+
+	interface ModeMenuItem {
+		id: VaultAccessMode;
+		icon: string;
+		label: string;
+		desc: string;
+	}
+
+	const MODE_ORDER: VaultAccessMode[] = ["off", "read", "write"];
 
 	let shellEl: HTMLDivElement | null = null;
 	let textareaEl: HTMLTextAreaElement | null = null;
@@ -61,6 +75,7 @@
 	let inputText = "";
 	let contextFiles: string[] = [...new Set(initialContextFiles)];
 	let pinnedSet = new Set(pinnedContextFiles);
+	let vaultAccessMode: VaultAccessMode = initialVaultAccessMode;
 	let customSystemPrompt = initialSystemPrompt;
 	let showSelectionPreview = false;
 	let showSystemDrawer = false;
@@ -81,6 +96,29 @@
 	let highlightedMessageId: string | null = null;
 	let highlightedSnippet = "";
 	let copiedMessageId: string | null = null;
+
+	$: modeOptions = [
+		{
+			id: "off" as VaultAccessMode,
+			icon: "💬",
+			label: I18n.t("discussion.modeOffShort"),
+			desc: I18n.t("discussion.modeOffDesc"),
+		},
+		{
+			id: "read" as VaultAccessMode,
+			icon: "🔍",
+			label: I18n.t("discussion.modeReadShort"),
+			desc: I18n.t("discussion.modeReadDesc"),
+		},
+		{
+			id: "write" as VaultAccessMode,
+			icon: "✏️",
+			label: I18n.t("discussion.modeWriteShort"),
+			desc: I18n.t("discussion.modeWriteDesc"),
+		},
+	];
+	$: currentModeMeta =
+		modeOptions.find((m) => m.id === vaultAccessMode) ?? modeOptions[1];
 
 	$: hasSelection = Boolean(selectedText.trim());
 	$: completedAssistantMessages = messages.filter(
@@ -108,7 +146,6 @@
 		await tick();
 		if (textareaEl?.isConnected) {
 			textareaEl.focus({ preventScroll: true });
-			autoResizeTextarea();
 		}
 	}
 
@@ -126,6 +163,12 @@
 		mentionRange = null;
 	}
 
+	function refreshFileResults(query: string) {
+		const all = getFiles?.() ?? [];
+		fileResults = filterAvailableFiles(query, all, contextFiles);
+		pickerIndex = fileResults.length > 0 ? 0 : -1;
+	}
+
 	function openManualFilePicker() {
 		if (pickerMode === "file" && !mentionRange) {
 			closePicker();
@@ -134,14 +177,30 @@
 		mentionRange = null;
 		pickerMode = "file";
 		pickerQuery = "";
-		pickerIndex = 0;
 		refreshFileResults("");
 	}
 
-	function refreshFileResults(query: string) {
-		const allFiles = getFiles?.() ?? [];
-		fileResults = filterAvailableFiles(query, allFiles, contextFiles);
-		pickerIndex = fileResults.length > 0 ? 0 : -1;
+	function toggleModePicker() {
+		if (pickerMode === "mode") {
+			closePicker();
+			return;
+		}
+		mentionRange = null;
+		pickerMode = "mode";
+		pickerQuery = "";
+		pickerIndex = Math.max(0, MODE_ORDER.indexOf(vaultAccessMode));
+	}
+
+	function selectVaultMode(nextMode: VaultAccessMode) {
+		vaultAccessMode = nextMode;
+		closePicker();
+		void focusInput();
+	}
+
+	function cycleVaultMode() {
+		if (!canUseVaultAccess) return;
+		const idx = MODE_ORDER.indexOf(vaultAccessMode);
+		vaultAccessMode = MODE_ORDER[(idx + 1) % MODE_ORDER.length];
 	}
 
 	async function openProviderPicker() {
@@ -228,6 +287,7 @@
 
 	function currentPickerLength(): number {
 		if (pickerMode === "file") return fileResults.length;
+		if (pickerMode === "mode") return modeOptions.length;
 		if (pickerMode === "provider") return providerResults.length;
 		if (pickerMode === "model") return modelResults.length;
 		return 0;
@@ -237,6 +297,8 @@
 		if (pickerIndex < 0) return;
 		if (pickerMode === "file" && fileResults[pickerIndex]) {
 			attachContextFile(fileResults[pickerIndex]);
+		} else if (pickerMode === "mode" && modeOptions[pickerIndex]) {
+			selectVaultMode(modeOptions[pickerIndex].id);
 		} else if (pickerMode === "provider" && providerResults[pickerIndex]) {
 			void chooseProvider(providerResults[pickerIndex]);
 		} else if (pickerMode === "model" && modelResults[pickerIndex]) {
@@ -271,6 +333,16 @@
 		return false;
 	}
 
+	function isCycleModeHotkey(event: KeyboardEvent): boolean {
+		return (
+			event.altKey &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.shiftKey &&
+			event.code === "KeyM"
+		);
+	}
+
 	async function sendCurrentInput() {
 		const trimmed = inputText.trim();
 		if (!trimmed || isStreaming) return;
@@ -289,6 +361,10 @@
 			content: "",
 			thinking: "",
 			isThinkingOpen: false,
+			consultedFiles: [],
+			modifiedFiles: [],
+			activeToolStatus: "",
+			activeToolKind: undefined,
 			status: "streaming",
 		};
 
@@ -314,7 +390,47 @@
 				history: historyForTurn,
 				contextFiles,
 				systemPrompt: customSystemPrompt,
+				vaultAccessMode: canUseVaultAccess ? vaultAccessMode : "off",
 				abortController,
+				onToolActivity: (activity: IVaultToolActivity) => {
+					const statusLabel =
+						activity.kind === "write"
+							? I18n.t("discussion.editingFile", {
+									target: activity.target,
+								})
+							: activity.kind === "read"
+								? I18n.t("discussion.readingFile", {
+										target: activity.target,
+									})
+								: I18n.t("discussion.searchingVault", {
+										target: activity.target,
+									});
+					messages = messages.map((m) => {
+						if (m.id !== assistantId) return m;
+						const prevConsulted = m.consultedFiles ?? [];
+						const nextConsulted =
+							activity.kind === "read" &&
+							activity.target &&
+							!prevConsulted.includes(activity.target)
+								? [...prevConsulted, activity.target]
+								: prevConsulted;
+						const prevModified = m.modifiedFiles ?? [];
+						const nextModified =
+							activity.kind === "write" &&
+							activity.target &&
+							!prevModified.includes(activity.target)
+								? [...prevModified, activity.target]
+								: prevModified;
+						return {
+							...m,
+							consultedFiles: nextConsulted,
+							modifiedFiles: nextModified,
+							activeToolStatus: statusLabel,
+							activeToolKind: activity.kind,
+						};
+					});
+					void scrollThreadToBottom();
+				},
 				onStreamUpdate: (rawText: string) => {
 					const parsed = extractThinkingAndAnswer(rawText);
 					messages = messages.map((m) =>
@@ -324,6 +440,12 @@
 									content: parsed.answer,
 									thinking: parsed.thinking,
 									isThinkingOpen: parsed.isThinkingOpen,
+									activeToolStatus: parsed.answer
+										? ""
+										: m.activeToolStatus,
+									activeToolKind: parsed.answer
+										? undefined
+										: m.activeToolKind,
 								}
 							: m,
 					);
@@ -341,6 +463,8 @@
 					content: resolvedAnswer,
 					thinking: finalParsed.thinking || m.thinking,
 					isThinkingOpen: false,
+					activeToolStatus: "",
+					activeToolKind: undefined,
 					status: wasAborted
 						? "aborted"
 						: resolvedAnswer.trim()
@@ -422,6 +546,12 @@
 		event.stopPropagation();
 		if (event.isComposing || event.keyCode === 229) return;
 
+		if (isCycleModeHotkey(event)) {
+			event.preventDefault();
+			cycleVaultMode();
+			return;
+		}
+
 		if (handlePickerKeydown(event)) {
 			return;
 		}
@@ -462,6 +592,11 @@
 	function handleShellKeydown(event: KeyboardEvent) {
 		event.stopPropagation();
 		if (event.isComposing || event.keyCode === 229) return;
+		if (isCycleModeHotkey(event)) {
+			event.preventDefault();
+			cycleVaultMode();
+			return;
+		}
 		if (event.key === "Escape") {
 			event.preventDefault();
 			if (pickerMode !== "none") {
@@ -508,10 +643,11 @@
 <div
 	bind:this={shellEl}
 	class="inline-muse-shell"
+	class:is-write-armed={canUseVaultAccess && vaultAccessMode === "write"}
 	on:keydown={handleShellKeydown}
 	on:keyup={(e) => e.stopPropagation()}
 >
-	<!-- Header: Selection Scope + Custom Context Chips + Model/System Controls -->
+	<!-- Minimal Top Bar: Scope + Attached Context Chips + Close -->
 	<div class="inline-muse-header">
 		<div class="inline-muse-context-bar">
 			{#if hasSelection}
@@ -523,7 +659,7 @@
 					on:click={() =>
 						(showSelectionPreview = !showSelectionPreview)}
 				>
-					❝ {I18n.t("discussion.selectionBadge", {
+					❝ {I18n.t("discussion.selectionCompact", {
 						count: String(selectedText.length),
 					})}
 				</button>
@@ -561,68 +697,16 @@
 					</button>
 				</span>
 			{/each}
-
-			<button
-				type="button"
-				class="inline-muse-add-context"
-				title={I18n.t("discussion.addContextTitle")}
-				on:click={openManualFilePicker}
-			>
-				+ @{I18n.t("discussion.contextShort")}
-			</button>
 		</div>
 
-		<div class="inline-muse-meta-bar">
-			<button
-				type="button"
-				class="inline-muse-meta-btn"
-				class:is-active={Boolean(customSystemPrompt.trim()) ||
-					showSystemDrawer}
-				title={I18n.t("discussion.systemPromptToggle")}
-				on:click={() => (showSystemDrawer = !showSystemDrawer)}
-			>
-				⚙ {I18n.t("discussion.systemShort")}
-			</button>
-
-			{#if providerName || modelName}
-				<span class="inline-muse-model-group">
-					{#if providerName}
-						<button
-							type="button"
-							class="inline-muse-meta-btn"
-							title={I18n.t(
-								"commands.actionPalette.changeProvider",
-							)}
-							on:click={() => void openProviderPicker()}
-						>
-							{providerName}
-						</button>
-					{/if}
-					{#if providerName && modelName}
-						<span class="inline-muse-dot">·</span>
-					{/if}
-					{#if modelName}
-						<button
-							type="button"
-							class="inline-muse-meta-btn"
-							title={I18n.t("commands.actionPalette.changeModel")}
-							on:click={() => void openModelPicker()}
-						>
-							{modelName}
-						</button>
-					{/if}
-				</span>
-			{/if}
-
-			<button
-				type="button"
-				class="inline-muse-close-btn"
-				title={I18n.t("discussion.closeTooltip")}
-				on:click={onClose}
-			>
-				×
-			</button>
-		</div>
+		<button
+			type="button"
+			class="inline-muse-close-btn"
+			title={I18n.t("discussion.closeTooltip")}
+			on:click={onClose}
+		>
+			×
+		</button>
 	</div>
 
 	{#if showSelectionPreview && hasSelection}
@@ -662,7 +746,7 @@
 		</div>
 	{/if}
 
-	<!-- Multi-turn Thread (only visible after first message) -->
+	<!-- Multi-turn Thread (hidden until first turn) -->
 	{#if messages.length > 0}
 		<div bind:this={threadEl} class="inline-muse-thread">
 			{#each messages as msg (msg.id)}
@@ -677,20 +761,94 @@
 						</div>
 					{:else}
 						<div class="inline-muse-assistant-card">
-							{#if msg.thinking}
-								<details
-									class="inline-muse-thinking"
-									open={msg.isThinkingOpen}
+							{#if msg.status === "streaming" && msg.activeToolStatus}
+								<div
+									class="inline-muse-tool-status"
+									class:is-write={msg.activeToolKind === "write"}
 								>
-									<summary>
-										{msg.isThinkingOpen
-											? I18n.t("thinking.label") + "…"
-											: I18n.t("discussion.thinkingDone")}
-									</summary>
-									<div class="inline-muse-thinking-body">
-										{msg.thinking}
-									</div>
-								</details>
+									{msg.activeToolKind === "write" ? "✏️" : "🔍"}
+									{msg.activeToolStatus}
+								</div>
+							{/if}
+
+							{#if (msg.modifiedFiles && msg.modifiedFiles.length > 0) || (msg.consultedFiles && msg.consultedFiles.length > 0) || msg.thinking}
+								<div class="inline-muse-meta-strip">
+									{#if msg.modifiedFiles && msg.modifiedFiles.length > 0}
+										<details
+											class="inline-muse-sources is-modified"
+											open
+										>
+											<summary>
+												✏️ {I18n.t(
+													"discussion.modifiedFiles",
+													{
+														count: String(
+															msg.modifiedFiles
+																.length,
+														),
+													},
+												)}
+											</summary>
+											<div class="inline-muse-sources-list">
+												{#each msg.modifiedFiles as filePath (filePath)}
+													<span
+														class="inline-muse-source-chip is-modified"
+														title={filePath}
+													>
+														{filePath}
+													</span>
+												{/each}
+											</div>
+										</details>
+									{/if}
+
+									{#if msg.consultedFiles && msg.consultedFiles.length > 0}
+										<details class="inline-muse-sources">
+											<summary>
+												📚 {I18n.t(
+													"discussion.consultedFiles",
+													{
+														count: String(
+															msg.consultedFiles
+																.length,
+														),
+													},
+												)}
+											</summary>
+											<div class="inline-muse-sources-list">
+												{#each msg.consultedFiles as sourcePath (sourcePath)}
+													<span
+														class="inline-muse-source-chip"
+														title={sourcePath}
+													>
+														{sourcePath}
+													</span>
+												{/each}
+											</div>
+										</details>
+									{/if}
+
+									{#if msg.thinking}
+										<details
+											class="inline-muse-thinking"
+											open={msg.isThinkingOpen}
+										>
+											<summary>
+												{msg.isThinkingOpen
+													? I18n.t("thinking.label") +
+														"…"
+													: I18n.t(
+															"discussion.thinkingDone",
+														)}
+											</summary>
+											<div
+												class="inline-muse-thinking-body"
+											>
+												{msg.thinking}
+											</div>
+										</details>
+									{/if}
+								</div>
 							{/if}
 
 							<!-- svelte-ignore a11y-no-static-element-interactions -->
@@ -772,7 +930,7 @@
 										on:click={() => void copyMessage(msg)}
 									>
 										{copiedMessageId === msg.id
-											? "✓ " + I18n.t("notices.copied")
+											? "✓ " + I18n.t("discussion.copied")
 											: I18n.t("discussion.copy")}
 									</button>
 								</div>
@@ -784,7 +942,7 @@
 		</div>
 	{/if}
 
-	<!-- Input Row -->
+	<!-- Unified Composer Card + Bottom Action Toolbar -->
 	<div class="inline-muse-input-row">
 		{#if pickerMode === "file" && !mentionRange}
 			<input
@@ -797,7 +955,7 @@
 			/>
 		{/if}
 
-		<div class="inline-muse-composer">
+		<div class="inline-muse-composer-card">
 			<textarea
 				bind:this={textareaEl}
 				class="inline-muse-textarea"
@@ -810,29 +968,126 @@
 				on:keydown={handleTextareaKeydown}
 			></textarea>
 
-			{#if isStreaming}
-				<button
-					type="button"
-					class="inline-muse-send-btn is-stop"
-					on:click={stopStreaming}
-				>
-					■ {I18n.t("discussion.stop")}
-				</button>
-			{:else}
-				<button
-					type="button"
-					class="inline-muse-send-btn"
-					disabled={!inputText.trim()}
-					on:click={() => void sendCurrentInput()}
-				>
-					{I18n.t("discussion.send")}
-				</button>
-			{/if}
+			<div class="inline-muse-toolbar">
+				<div class="inline-muse-toolbar-left">
+					{#if canUseVaultAccess}
+						<button
+							type="button"
+							class="inline-muse-mode-pill"
+							class:is-read={vaultAccessMode === "read"}
+							class:is-write={vaultAccessMode === "write"}
+							aria-haspopup="listbox"
+							aria-expanded={pickerMode === "mode"}
+							title={I18n.t("discussion.modePillTooltip")}
+							on:click={toggleModePicker}
+						>
+							<span>{currentModeMeta.icon}</span>
+							<span>{currentModeMeta.label}</span>
+							<span class="inline-muse-caret">▾</span>
+						</button>
+					{/if}
+
+					<button
+						type="button"
+						class="inline-muse-tool-btn"
+						class:is-active={pickerMode === "file" && !mentionRange}
+						title={I18n.t("discussion.addContextTitle")}
+						on:click={openManualFilePicker}
+					>
+						@
+					</button>
+
+					<button
+						type="button"
+						class="inline-muse-tool-btn"
+						class:is-active={showSystemDrawer}
+						class:has-dot={Boolean(customSystemPrompt.trim())}
+						title={I18n.t("discussion.systemPromptToggle")}
+						on:click={() => (showSystemDrawer = !showSystemDrawer)}
+					>
+						⚙
+					</button>
+				</div>
+
+				<div class="inline-muse-toolbar-right">
+					{#if providerName || modelName}
+						<span class="inline-muse-model-group">
+							{#if providerName}
+								<button
+									type="button"
+									class="inline-muse-meta-btn"
+									title={I18n.t(
+										"commands.actionPalette.changeProvider",
+									)}
+									on:click={() => void openProviderPicker()}
+								>
+									{providerName}
+								</button>
+							{/if}
+							{#if providerName && modelName}
+								<span class="inline-muse-dot">·</span>
+							{/if}
+							{#if modelName}
+								<button
+									type="button"
+									class="inline-muse-meta-btn"
+									title={I18n.t(
+										"commands.actionPalette.changeModel",
+									)}
+									on:click={() => void openModelPicker()}
+								>
+									{modelName}
+								</button>
+							{/if}
+						</span>
+					{/if}
+
+					{#if isStreaming}
+						<button
+							type="button"
+							class="inline-muse-send-btn is-stop"
+							on:click={stopStreaming}
+						>
+							■ {I18n.t("discussion.stop")}
+						</button>
+					{:else}
+						<button
+							type="button"
+							class="inline-muse-send-btn"
+							disabled={!inputText.trim()}
+							on:click={() => void sendCurrentInput()}
+						>
+							{I18n.t("discussion.send")}
+						</button>
+					{/if}
+				</div>
+			</div>
 		</div>
 
 		{#if pickerMode !== "none"}
-			<div class="inline-muse-dropdown">
-				{#if pickerMode === "file"}
+			<div class="inline-muse-dropdown" role="listbox">
+				{#if pickerMode === "mode"}
+					{#each modeOptions as item, idx (item.id)}
+						<!-- svelte-ignore a11y-click-events-have-key-events -->
+						<!-- svelte-ignore a11y-no-static-element-interactions -->
+						<div
+							class="local-gpt-dropdown-item inline-muse-mode-option"
+							class:local-gpt-selected={idx === pickerIndex}
+							class:is-write={item.id === "write"}
+							data-mode={item.id}
+							on:mousedown|preventDefault={() =>
+								selectVaultMode(item.id)}
+						>
+							<div class="inline-muse-mode-option-title">
+								<span>{item.icon} {item.label}</span>
+								{#if item.id === vaultAccessMode}
+									<span class="inline-muse-mode-check">✓</span>
+								{/if}
+							</div>
+							<span class="local-gpt-file-path">{item.desc}</span>
+						</div>
+					{/each}
+				{:else if pickerMode === "file"}
 					{#if fileResults.length === 0}
 						<div class="local-gpt-dropdown-item local-gpt-dropdown-empty">
 							{I18n.t("commands.actionPalette.noMatchingFiles")}

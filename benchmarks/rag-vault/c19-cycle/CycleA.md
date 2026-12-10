@@ -1,3 +1,0 @@
-# CycleA
-
-Go to [[CycleB]].

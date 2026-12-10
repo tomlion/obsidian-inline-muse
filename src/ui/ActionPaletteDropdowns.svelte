@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type {
 		CommandReference,
-		CreativityReference,
 		FileReference,
 		ModelReference,
 		ProviderReference,
@@ -17,9 +16,6 @@
 	export let commandItems: CommandReference[];
 	export let providerItems: ProviderReference[];
 	export let modelItems: ModelReference[];
-	export let reasoningItems: CreativityReference[] = [];
-	export let reasoningDropdownElement: HTMLDivElement | null = null;
-	export let creativityItems: CreativityReference[];
 	export let systemItems: SystemPromptReference[];
 	export let onSelect: (item: DropdownItem) => void;
 	export let formatSystemPreview: (text: string) => string;
@@ -28,7 +24,6 @@
 	export let commandDropdownElement: HTMLDivElement | null = null;
 	export let providerDropdownElement: HTMLDivElement | null = null;
 	export let modelDropdownElement: HTMLDivElement | null = null;
-	export let creativityDropdownElement: HTMLDivElement | null = null;
 	export let systemDropdownElement: HTMLDivElement | null = null;
 
 	/** Prevent mousedown from stealing focus from the contenteditable input. */
@@ -150,52 +145,6 @@
 					event.key === "Enter" && onSelect(item)}
 			>
 				<span class="local-gpt-model-name">{item.name}</span>
-			</div>
-		{/if}
-	{/each}
-</div>
-
-<div
-	bind:this={creativityDropdownElement}
-	class="local-gpt-dropdown"
-	style="display: {activeDropdown === 'creativity' ? 'block' : 'none'}"
->
-	{#each creativityItems as item, index}
-		{#if activeDropdown === "creativity"}
-			<div
-				class="local-gpt-dropdown-item" class:local-gpt-selected={index === selectedIndex}
-				role="option"
-				tabindex="-1"
-				aria-selected={index === selectedIndex}
-				on:mousedown={keepFocus}
-				on:click={() => onSelect(item)}
-				on:keydown={(event) =>
-					event.key === "Enter" && onSelect(item)}
-			>
-				<span class="local-gpt-creativity-name">{item.name}</span>
-			</div>
-		{/if}
-	{/each}
-</div>
-
-<div
-	bind:this={reasoningDropdownElement}
-	class="local-gpt-dropdown"
-	style="display: {activeDropdown === 'reasoning' ? 'block' : 'none'}"
->
-	{#each reasoningItems as item, index}
-		{#if activeDropdown === "reasoning"}
-			<div
-				class="local-gpt-dropdown-item" class:local-gpt-selected={index === selectedIndex}
-				role="option"
-				tabindex="-1"
-				aria-selected={index === selectedIndex}
-				on:mousedown={keepFocus}
-				on:click={() => onSelect(item)}
-				on:keydown={(event) =>
-					event.key === "Enter" && onSelect(item)}
-			>
-				<span class="local-gpt-reasoning-name">{item.name}</span>
 			</div>
 		{/if}
 	{/each}

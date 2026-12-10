@@ -4,6 +4,7 @@ import LocalGPT from "../src/main";
 import { App, Notice, PluginManifest, TFile } from "obsidian";
 import type { LocalGPTSettings } from "../src/interfaces";
 import { showActionPalette } from "../src/ui/actionPalettePlugin";
+import { enhanceWithContext } from "../src/contextEnhancer";
 
 vi.mock("obsidian");
 vi.mock("../src/spinnerPlugin", () => ({
@@ -23,24 +24,24 @@ describe("LocalGPT", () => {
 		vi.clearAllMocks();
 		const app = {
 			workspace: { updateOptions: vi.fn() },
-			vault: { getName: vi.fn().mockReturnValue("Test Vault") },
+			vault: {
+				getName: vi.fn().mockReturnValue("Test Vault"),
+				getAbstractFileByPath: vi.fn().mockReturnValue(null),
+			},
 		} as unknown as App;
 		plugin = new LocalGPT(app, {} as PluginManifest);
 		(plugin as any).app = app;
 		(plugin as any).manifest = { id: "local-gpt" };
 	});
 
-	it("persists provider defaults and action overrides across load and save", async () => {
+	it("persists settings and actions across load and save", async () => {
 		const stored: LocalGPTSettings = {
-			aiProviders: { main: "zai-1", embedding: null, vision: null },
-			defaults: { creativity: "low" },
-			providerReasoningEffort: { "zai-1": "low" },
+			aiProviders: { main: "zai-1" },
 			actions: [
 				{
 					id: "action",
 					name: "Translate",
 					prompt: "Translate",
-					reasoningEffort: "default",
 				},
 			],
 			_version: 11,
@@ -53,25 +54,19 @@ describe("LocalGPT", () => {
 		await plugin.loadSettings();
 		await plugin.saveSettings();
 		expect((plugin as any).saveData).toHaveBeenCalledWith(
-			expect.objectContaining(stored),
-		);
-		const executeAction = vi
-			.spyOn(plugin as any, "executeAction")
-			.mockResolvedValue(undefined);
-		await plugin.runAction(plugin.settings.actions[0], {} as any);
-		expect(executeAction).toHaveBeenCalledWith(
-			expect.objectContaining({ reasoningEffort: "default" }),
-			expect.anything(),
+			expect.objectContaining({
+				aiProviders: { main: "zai-1" },
+				actions: stored.actions,
+				_version: 11,
+			}),
 		);
 	});
 
-	it("sends saved action effort through the full execution path and inherits for freeform", async () => {
+	it("dispatches saved actions and freeform model overrides through execute", async () => {
 		plugin.settings = {
-			aiProviders: { main: "zai-1", embedding: null, vision: null },
-			defaults: { creativity: "low" },
-			providerReasoningEffort: { "zai-1": "low" },
+			aiProviders: { main: "zai-1" },
 			actions: [],
-			_version: 10,
+			_version: 11,
 		};
 		const execute = vi.fn().mockResolvedValue("answer");
 		vi.mocked(waitForAI).mockResolvedValue({
@@ -82,15 +77,6 @@ describe("LocalGPT", () => {
 						name: "Z.AI",
 						type: "zai",
 						model: "glm-5.3-flash",
-						modelCapabilities: {
-							"glm-5.3-flash": {
-								text: true,
-								embedding: false,
-								tools: true,
-								vision: false,
-								reasoningModes: ["low", "high", "max"],
-							},
-						},
 					},
 				],
 				version: 5,
@@ -99,7 +85,6 @@ describe("LocalGPT", () => {
 			} as any),
 			cancel: vi.fn(),
 		});
-		vi.spyOn(plugin, "enhanceWithContext").mockResolvedValue("context");
 		vi.spyOn(plugin as any, "applyTextResult").mockImplementation(() => {});
 		const editor = {
 			cm: { state: { field: vi.fn() }, plugin: vi.fn() },
@@ -108,64 +93,14 @@ describe("LocalGPT", () => {
 			posToOffset: () => 0,
 		};
 		await plugin.runAction(
-			{ name: "Translate", prompt: "Translate", reasoningEffort: "high" },
+			{ name: "Translate", prompt: "Translate" },
 			editor as any,
 		);
-		expect(execute.mock.calls[0][0].options).toEqual({
-			temperature: 0.2,
-		});
-		expect(execute.mock.calls[0][0].reasoningMode).toBe("high");
-		await plugin.runFreeform(editor as any, "Translate", [], "zai-1");
-		expect(execute.mock.calls[1][0].options).toEqual({
-			temperature: 0.2,
-		});
-		expect(execute.mock.calls[1][0].reasoningMode).toBe("low");
+		expect(execute.mock.calls[0][0].provider.model).toBe("glm-5.3-flash");
 		plugin.actionPaletteModelProviderId = "zai-1";
 		plugin.actionPaletteModel = "glm-4.7";
 		await plugin.runFreeform(editor as any, "Translate", [], "zai-1");
-		expect(execute.mock.calls[2][0].options).toEqual({ temperature: 0.2 });
-		expect(execute.mock.calls[2][0].provider.model).toBe("glm-4.7");
-	});
-
-	it.each([undefined, null, 0, 0.7])(
-		"preserves action temperature %s across persistence and dispatch",
-		async (temperature) => {
-			const action = {
-				id: "temperature",
-				name: "Synthetic",
-				prompt: "Synthetic",
-				...(temperature === undefined ? {} : { temperature }),
-			};
-			const stored = {
-				aiProviders: { main: null, embedding: null, vision: null },
-				defaults: {},
-				actions: [action],
-				_version: 10,
-			};
-			(plugin as any).loadData = vi.fn(async () =>
-				JSON.parse(JSON.stringify(stored)),
-			);
-			(plugin as any).saveData = vi.fn();
-			vi.spyOn(plugin, "reload").mockImplementation(() => {});
-			await plugin.loadSettings();
-			await plugin.saveSettings();
-			expect(plugin.settings.defaults).not.toHaveProperty("creativity");
-			expect(plugin.settings.actions[0]).toEqual(action);
-			const run = vi
-				.spyOn(plugin as any, "executeAction")
-				.mockResolvedValue(undefined);
-			await plugin.runAction(plugin.settings.actions[0], {} as any);
-			expect(run.mock.calls[0][0].temperature).toBe(temperature);
-		},
-	);
-
-	it("does not let editing fresh Creativity mutate defaults for another fresh load", async () => {
-		(plugin as any).loadData = vi.fn().mockResolvedValue(undefined);
-		(plugin as any).saveData = vi.fn();
-		await plugin.loadSettings();
-		plugin.settings.defaults.creativity = "high";
-		await plugin.loadSettings();
-		expect(plugin.settings.defaults).not.toHaveProperty("creativity");
+		expect(execute.mock.calls[1][0].provider.model).toBe("glm-4.7");
 	});
 
 	it("processText strips thinking tags and the selected text", () => {
@@ -186,12 +121,7 @@ describe("LocalGPT", () => {
 
 			beforeEach(() => {
 				plugin.settings = {
-					aiProviders: {
-						main: "provider",
-						embedding: null,
-						vision: null,
-					},
-					defaults: {},
+					aiProviders: { main: "provider" },
 					actions: [],
 					_version: 11,
 				};
@@ -211,7 +141,6 @@ describe("LocalGPT", () => {
 					} as any),
 					cancel: vi.fn(),
 				});
-				vi.spyOn(plugin, "enhanceWithContext").mockResolvedValue("");
 				editor = {
 					cm: { state: { field: vi.fn() }, plugin: vi.fn() },
 					getSelection: () => "dive",
@@ -316,12 +245,11 @@ describe("LocalGPT", () => {
 			.mockResolvedValue(undefined);
 		const editor = {} as any;
 
-		await (plugin as any).runFreeform(
+		await plugin.runFreeform(
 			editor,
 			"user input",
 			["file.md"],
 			"provider-1",
-			0.7,
 			"system prompt",
 		);
 
@@ -333,7 +261,6 @@ describe("LocalGPT", () => {
 				replace: false,
 				selectedFiles: ["file.md"],
 				overrideProviderId: "provider-1",
-				temperature: 0.7,
 				selectionContextMode: "selection",
 			}),
 			editor,
@@ -398,20 +325,10 @@ describe("LocalGPT", () => {
 			.fn()
 			.mockReturnValue({ path: "notes/active.md" });
 		(plugin as any).settings = {
-			aiProviders: {
-				main: null,
-				embedding: null,
-				vision: null,
-			},
-			defaults: {
-				creativity: "high",
-				contextLimit: "local",
-			},
+			aiProviders: { main: null },
 			actions: [],
-			actionPalette: {
-				systemPromptActionId: null,
-			},
-			_version: 10,
+			actionPalette: { systemPromptActionId: null },
+			_version: 11,
 		};
 
 		(plugin as any).addCommands();
@@ -443,18 +360,8 @@ describe("LocalGPT", () => {
 		expect(runFreeform.mock.calls[0][0]).toBe(editor);
 		expect(runFreeform.mock.calls[0][1]).toBe("Summarize this note");
 		expect(runFreeform.mock.calls[0][2]).toEqual(["notes/active.md"]);
-		expect(runFreeform.mock.calls[0]).toHaveLength(8);
 		expect(options.canReplaceSelection).toBe(false);
-		// No selection: replace stays off.
-		expect(runFreeform.mock.calls[0][7]).toBe(false);
-		expect(runFreeform.mock.calls[0][4]).toBe(1);
-		options.onCreativityChange("default");
-		options.onSubmit("API default", []);
-		expect(runFreeform.mock.calls[1][4]).toBeNull();
-		options.onCreativityChange("");
-		options.onSubmit("Explicit zero", []);
-		expect(runFreeform.mock.calls[2][4]).toBe(0);
-		expect(runFreeform.mock.calls[0][6]).toBeUndefined();
+		expect(runFreeform.mock.calls[0][5]).toBe(false);
 	});
 
 	it("offers replace-selection only with a selection and forwards it to runFreeform (session-sticky)", async () => {
@@ -467,11 +374,10 @@ describe("LocalGPT", () => {
 			.fn()
 			.mockReturnValue(null);
 		(plugin as any).settings = {
-			aiProviders: { main: null, embedding: null, vision: null },
-			defaults: { creativity: "high", contextLimit: "local" },
+			aiProviders: { main: null },
 			actions: [],
 			actionPalette: { systemPromptActionId: null },
-			_version: 10,
+			_version: 11,
 		};
 		(plugin as any).addCommands();
 		const paletteCommand = addCommand.mock.calls
@@ -493,10 +399,10 @@ describe("LocalGPT", () => {
 		expect(options.canReplaceSelection).toBe(true);
 		expect(options.replaceSelection).toBe(false);
 
-		options.onSubmit("Rewrite", [], undefined, undefined, true);
-		expect(runFreeform.mock.calls.at(-1)?.[7]).toBe(true);
-		options.onSubmit("Insert", [], undefined, undefined, false);
-		expect(runFreeform.mock.calls.at(-1)?.[7]).toBe(false);
+		options.onSubmit("Rewrite", [], undefined, true);
+		expect(runFreeform.mock.calls.at(-1)?.[5]).toBe(true);
+		options.onSubmit("Insert", [], undefined, false);
+		expect(runFreeform.mock.calls.at(-1)?.[5]).toBe(false);
 
 		// The choice sticks for the session (next palette opens with it).
 		options.onReplaceSelectionChange(true);
@@ -512,20 +418,11 @@ describe("LocalGPT", () => {
 			.mockResolvedValue(undefined);
 		const editor = {} as any;
 
-		await (plugin as any).runFreeform(editor, "Rewrite");
+		await plugin.runFreeform(editor, "Rewrite");
 		expect(executeAction.mock.calls[0][0]).toEqual(
 			expect.objectContaining({ replace: false }),
 		);
-		await (plugin as any).runFreeform(
-			editor,
-			"Rewrite",
-			[],
-			null,
-			null,
-			undefined,
-			undefined,
-			true,
-		);
+		await plugin.runFreeform(editor, "Rewrite", [], null, undefined, true);
 		expect(executeAction.mock.calls[1][0]).toEqual(
 			expect.objectContaining({
 				replace: true,
@@ -534,22 +431,13 @@ describe("LocalGPT", () => {
 		);
 	});
 
-	it("uses the user prompt as the retrieval query when only file context is selected", async () => {
-		const activeFile = new TFile();
-		activeFile.path = "notes/active.md";
-		activeFile.basename = "active";
-		activeFile.extension = "md";
-
+	it("reads attached @files directly as context without RAG or embeddings", async () => {
 		const contextFile = new TFile();
 		contextFile.path = "notes/context.md";
 		contextFile.basename = "context";
 		contextFile.extension = "md";
 
-		const retrieve = vi.fn().mockResolvedValue([]);
-		(plugin as any).app = {
-			workspace: {
-				getActiveFile: vi.fn().mockReturnValue(activeFile),
-			},
+		const app = {
 			vault: {
 				getAbstractFileByPath: vi
 					.fn()
@@ -558,43 +446,21 @@ describe("LocalGPT", () => {
 					),
 				cachedRead: vi.fn().mockResolvedValue("Context document"),
 			},
-			metadataCache: {
-				getFirstLinkpathDest: vi.fn(),
-				resolvedLinks: {},
-			},
 		} as any;
-		(plugin as any).statusBarItem = {
-			show: vi.fn(),
-			hide: vi.fn(),
-			setAttr: vi.fn(),
-			setText: vi.fn(),
-		};
 
-		await (plugin as any).enhanceWithContext(
-			"",
-			{ retrieve },
-			{} as any,
-			new AbortController(),
-			[contextFile.path],
-			"Summarize the context file",
-		);
+		const context = await enhanceWithContext({
+			app,
+			abortController: new AbortController(),
+			selectedFiles: [contextFile.path],
+		});
 
-		expect(retrieve).toHaveBeenCalledWith(
-			expect.objectContaining({ query: "Summarize the context file" }),
-		);
+		expect(context).toContain("Context document");
+		expect(context).toContain('path="notes/context.md"');
 	});
 
 	it("migrates legacy actions to generated ids", async () => {
 		const legacySettings: LocalGPTSettings = {
-			aiProviders: {
-				main: null,
-				embedding: null,
-				vision: null,
-			},
-			defaults: {
-				creativity: "low",
-				contextLimit: "local",
-			},
+			aiProviders: { main: null },
 			actions: [
 				{
 					name: "Legacy one",
@@ -629,15 +495,7 @@ describe("LocalGPT", () => {
 			JSON.stringify({ id: "preset-id" }),
 		);
 		const legacySettings: LocalGPTSettings = {
-			aiProviders: {
-				main: null,
-				embedding: null,
-				vision: null,
-			},
-			defaults: {
-				creativity: "low",
-				contextLimit: "local",
-			},
+			aiProviders: { main: null },
 			actions: [],
 			_version: 9,
 		};

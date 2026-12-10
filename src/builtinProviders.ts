@@ -1,9 +1,10 @@
 import { requestUrl } from "obsidian";
-import type {
-	AIProviderType,
-	IAIProvider,
-	IAIProvidersExecuteParams,
-	IChatMessage,
+import {
+	getRemoteBridgeSettings,
+	type AIProviderType,
+	type IAIProvider,
+	type IAIProvidersExecuteParams,
+	type IChatMessage,
 } from "./aiClient";
 import type { LocalGPTSettings } from "./interfaces";
 import {
@@ -12,6 +13,13 @@ import {
 	fetchAntigravityCliModels,
 	getClaudeCliModels,
 } from "./cliProviders";
+import {
+	executeViaRemoteBridge,
+	fetchRemoteBridgeModels,
+	hasConfiguredRemoteBridge,
+	shouldUseRemoteBridge,
+	type BridgeCliProviderType,
+} from "./remoteBridge";
 
 export interface ProviderPreset {
 	type: AIProviderType;
@@ -314,9 +322,6 @@ async function executeOpenAICompatible(
 		model,
 		messages: messages.map(buildOpenAIMessage),
 		...(params.options || {}),
-		...(params.reasoningMode
-			? { reasoning_effort: params.reasoningMode }
-			: {}),
 	};
 	const acc: StreamAccumulator = { thinking: "", answer: "" };
 
@@ -620,6 +625,54 @@ function resolveEffectiveModel(
 	return (overrideModel || provider.model || (isCli ? "default" : "")).trim();
 }
 
+function isLocalCliUnavailableError(error: unknown): boolean {
+	const msg = error instanceof Error ? error.message : String(error || "");
+	const code = (error as { code?: string })?.code;
+	return (
+		code === "ENOENT" ||
+		msg.includes("ENOENT") ||
+		msg.includes("require Obsidian Desktop")
+	);
+}
+
+async function executeCliWithBridgeRouting(
+	provider: IAIProvider,
+	providerType: BridgeCliProviderType,
+	model: string,
+	messages: IChatMessage[],
+	params: IAIProvidersExecuteParams,
+): Promise<string> {
+	const bridge = getRemoteBridgeSettings();
+	if (shouldUseRemoteBridge(bridge)) {
+		return executeViaRemoteBridge(
+			bridge!,
+			providerType,
+			model,
+			messages,
+			params,
+		);
+	}
+	try {
+		return providerType === "antigravity-cli"
+			? await executeAntigravityCli(provider, model, messages, params)
+			: await executeClaudeCli(provider, model, messages, params);
+	} catch (error) {
+		if (
+			hasConfiguredRemoteBridge(bridge) &&
+			isLocalCliUnavailableError(error)
+		) {
+			return executeViaRemoteBridge(
+				bridge!,
+				providerType,
+				model,
+				messages,
+				params,
+			);
+		}
+		throw error;
+	}
+}
+
 export async function executeBuiltinProvider(
 	params: IAIProvidersExecuteParams,
 ): Promise<string> {
@@ -630,11 +683,14 @@ export async function executeBuiltinProvider(
 	}
 	const messages = normalizeToMessages(params);
 
-	if (provider.type === "antigravity-cli") {
-		return executeAntigravityCli(provider, model, messages, params);
-	}
-	if (provider.type === "claude-cli") {
-		return executeClaudeCli(provider, model, messages, params);
+	if (provider.type === "antigravity-cli" || provider.type === "claude-cli") {
+		return executeCliWithBridgeRouting(
+			provider,
+			provider.type,
+			model,
+			messages,
+			params,
+		);
 	}
 	if (provider.type === "anthropic") {
 		return executeAnthropic(provider, model, messages, params);
@@ -708,11 +764,14 @@ async function fetchOpenAIModels(
 export async function fetchBuiltinProviderModels(
 	provider: IAIProvider,
 ): Promise<string[]> {
-	if (provider.type === "antigravity-cli") {
-		return fetchAntigravityCliModels(provider);
-	}
-	if (provider.type === "claude-cli") {
-		return getClaudeCliModels();
+	if (provider.type === "antigravity-cli" || provider.type === "claude-cli") {
+		const bridge = getRemoteBridgeSettings();
+		if (shouldUseRemoteBridge(bridge)) {
+			return fetchRemoteBridgeModels(bridge!, provider.type);
+		}
+		return provider.type === "antigravity-cli"
+			? fetchAntigravityCliModels(provider)
+			: getClaudeCliModels();
 	}
 	const baseUrl = resolveBaseUrl(provider);
 	if (provider.type === "gemini") {

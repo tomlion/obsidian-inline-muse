@@ -1,22 +1,12 @@
-import {
-	refreshReasoning,
-	resetReasoning,
-	showReasoningDropdown,
-	applyReasoningFilter,
-	selectReasoning,
-} from "./actionPaletteReasoning";
 import type {
 	ActionPaletteSubmitEvent,
-	ReasoningPaletteSnapshot,
 	CommandReference,
-	CreativityReference,
 	FileReference,
 	GetFilesCallback,
 	GetModelsCallback,
 	GetProvidersCallback,
 	GetSystemPromptsCallback,
 	ModelReference,
-	OnCreativityChangeCallback,
 	OnModelChangeCallback,
 	OnProviderChangeCallback,
 	ProviderReference,
@@ -59,15 +49,12 @@ import {
 	updateContentDisplay as updatePaletteContentDisplay,
 } from "./actionPaletteEditing";
 import {
-	applyCreativityFilter as applyCreativityFilterSelection,
 	applyModelFilter as applyModelFilterSelection,
 	applyProviderFilter as applyProviderFilterSelection,
 	applySystemFilter as applySystemFilterSelection,
-	selectCreativity as selectCreativityOption,
 	selectModel as selectModelOption,
 	selectProvider as selectProviderOption,
 	selectSystemPrompt as selectSystemPromptOption,
-	showCreativityDropdown as showCreativityDropdownSelection,
 	showModelDropdown as showModelDropdownSelection,
 	showProviderDropdown as showProviderDropdownSelection,
 	showSystemDropdown as showSystemDropdownSelection,
@@ -90,9 +77,6 @@ interface DropdownController {
 }
 
 export interface ActionPaletteControllerOptions {
-	getReasoningSnapshot?: () =>
-		| (() => Promise<ReasoningPaletteSnapshot>)
-		| undefined;
 	getValue: () => string;
 	getProviderId: () => string | undefined;
 	setProviderId: (providerId: string) => void;
@@ -104,7 +88,6 @@ export interface ActionPaletteControllerOptions {
 	getSystemPrompts: () => GetSystemPromptsCallback | undefined;
 	onProviderChange: () => OnProviderChangeCallback | undefined;
 	onModelChange: () => OnModelChangeCallback | undefined;
-	onCreativityChange: () => OnCreativityChangeCallback | undefined;
 	onSystemPromptChange: () =>
 		| ((systemPromptId: string | null) => Promise<void> | void)
 		| undefined;
@@ -118,8 +101,6 @@ export interface ActionPaletteControllerOptions {
 		| undefined;
 	setProviderLabel: (label: string) => void;
 	getContentElement: () => HTMLDivElement | null;
-	/** When false, hide /reasoning and skip reasoning snapshot. */
-	includeReasoning?: () => boolean;
 	getDropdownElement: (kind: DropdownKind) => HTMLElement | null;
 	dispatchSubmit: (payload: ActionPaletteSubmitEvent) => void;
 	dispatchCancel: () => void;
@@ -128,7 +109,7 @@ export interface ActionPaletteControllerOptions {
 
 export class ActionPaletteController {
 	private readonly dropdownControllers: Record<
-		"provider" | "model" | "creativity" | "system" | "reasoning",
+		"provider" | "model" | "system",
 		DropdownController
 	>;
 
@@ -137,11 +118,6 @@ export class ActionPaletteController {
 		readonly options: ActionPaletteControllerOptions,
 	) {
 		this.dropdownControllers = {
-			reasoning: {
-				kind: "reasoning",
-				show: () => showReasoningDropdown(this),
-				refresh: () => applyReasoningFilter(this),
-			},
 			provider: {
 				kind: "provider",
 				show: () => showProviderDropdownSelection(this),
@@ -151,11 +127,6 @@ export class ActionPaletteController {
 				kind: "model",
 				show: () => showModelDropdownSelection(this),
 				refresh: () => applyModelFilterSelection(this),
-			},
-			creativity: {
-				kind: "creativity",
-				show: () => showCreativityDropdownSelection(this),
-				refresh: () => applyCreativityFilterSelection(this),
 			},
 			system: {
 				kind: "system",
@@ -192,13 +163,6 @@ export class ActionPaletteController {
 				? this.state.cursorPosition
 				: this.state.textContent.length,
 		);
-	}
-
-	refreshReasoning() {
-		return refreshReasoning(this);
-	}
-	resetReasoning() {
-		resetReasoning(this);
 	}
 
 	initializeContent() {
@@ -297,9 +261,6 @@ export class ActionPaletteController {
 
 	handleSelection(item: DropdownItem) {
 		switch (this.state.activeDropdown) {
-			case "reasoning":
-				selectReasoning(this, item as CreativityReference);
-				break;
 			case "file":
 				insertFileAtCursor(this, item as FileReference);
 				break;
@@ -311,9 +272,6 @@ export class ActionPaletteController {
 				break;
 			case "model":
 				void selectModelOption(this, item as ModelReference);
-				break;
-			case "creativity":
-				void selectCreativityOption(this, item as CreativityReference);
 				break;
 			case "system":
 				void selectSystemPromptOption(
@@ -383,9 +341,6 @@ export class ActionPaletteController {
 		this.state.historyIndex = getPromptHistoryLength();
 		this.state.draftBeforeHistory = this.state.textContent;
 		const payload = {
-			...(this.state.reasoningSelection
-				? { reasoningSelection: this.state.reasoningSelection }
-				: {}),
 			text: this.state.textContent,
 			selectedFiles: this.state.selectedFiles,
 			systemPrompt: this.state.selectedSystemPromptValue,
@@ -408,19 +363,13 @@ export class ActionPaletteController {
 			text,
 			text.includes(MENTION_PREFIX) ? this.getFiles() : [],
 			this.state.selectedFiles,
-			getAvailableCommands(this.options.includeReasoning?.() ?? true),
+			getAvailableCommands(),
 		);
 		this.state.selectedFiles = result.selectedFiles;
 		return result.tokens;
 	}
 
 	activateCommandDropdown(commandName: string) {
-		if (
-			commandName === "reasoning" &&
-			!(this.options.includeReasoning?.() ?? true)
-		) {
-			return false;
-		}
 		const dropdownController =
 			this.dropdownControllers[
 				commandName as keyof typeof this.dropdownControllers
@@ -432,11 +381,7 @@ export class ActionPaletteController {
 		}
 		dropdownController.refresh();
 		// Footer chips toggle these pickers; a repeat click lands focus on the chip.
-		if (
-			["creativity", "reasoning", "provider", "model"].includes(
-				commandName,
-			)
-		) {
+		if (["provider", "model"].includes(commandName)) {
 			restorePromptFocus(
 				() => this.options.getContentElement(),
 				this.state.cursorPosition >= 0
@@ -468,7 +413,6 @@ export class ActionPaletteController {
 		this.state.commandStartIndex = -1;
 		this.state.allProviders = [];
 		this.state.allModels = [];
-		this.state.allCreativities = [];
 		this.state.allSystemPrompts = [];
 		this.commit();
 	}
@@ -493,11 +437,7 @@ export class ActionPaletteController {
 		this.state.providerName = providerName;
 		this.state.modelName = modelName;
 		this.options.setProviderLabel(
-			buildProviderLabel(
-				this.state.providerName,
-				this.state.modelName,
-				this.state.creativityBadge,
-			),
+			buildProviderLabel(this.state.providerName, this.state.modelName),
 		);
 	}
 

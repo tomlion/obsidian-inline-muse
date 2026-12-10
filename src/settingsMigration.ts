@@ -1,7 +1,6 @@
 import { Notice } from "obsidian";
 import { waitForAI } from "./aiClient";
 import type { LocalGPTSettings } from "./interfaces";
-import { normalizeCreativityForLegacy } from "./temperature";
 import { ensureActionIds } from "./actionUtils";
 import { I18n } from "./i18n";
 
@@ -123,9 +122,6 @@ function migrateToVersion4(settings: LocalGPTSettings): boolean {
 	(settings as any).defaults = {
 		provider: (settings as any).defaultProvider || "ollama",
 		fallbackProvider: (settings as any).fallbackProvider || "",
-		...(settings.defaults?.creativity === undefined
-			? {}
-			: { creativity: settings.defaults.creativity }),
 	};
 	delete (settings as any).defaultProvider;
 	delete (settings as any).fallbackProvider;
@@ -194,8 +190,6 @@ async function migrateToVersion7(settings: LocalGPTSettings): Promise<boolean> {
 
 	settings.aiProviders = {
 		main: null,
-		embedding: null,
-		vision: null,
 	};
 
 	const oldProviders = (settings as any).providers;
@@ -210,10 +204,7 @@ async function migrateToVersion7(settings: LocalGPTSettings): Promise<boolean> {
 		);
 	}
 
-	settings.defaults =
-		oldDefaults?.creativity === undefined
-			? {}
-			: { creativity: oldDefaults.creativity };
+	delete (settings as any).defaults;
 	delete (settings as any).providers;
 
 	settings._version = 7;
@@ -246,15 +237,6 @@ async function migrateLegacyProviderConfig(
 		"main",
 		providerConfig.defaultModel,
 	);
-	await createMigratedProvider(
-		settings,
-		aiProviders,
-		provider,
-		providerConfig,
-		type,
-		"embedding",
-		providerConfig.embeddingModel,
-	);
 }
 
 async function createMigratedProvider(
@@ -263,7 +245,7 @@ async function createMigratedProvider(
 	provider: string,
 	providerConfig: any,
 	type: string,
-	targetKey: "main" | "embedding",
+	targetKey: "main",
 	model?: string,
 ) {
 	if (!model) {
@@ -276,10 +258,7 @@ async function createMigratedProvider(
 	const id = `id-${Date.now().toString()}`;
 	const newProvider = await (aiProviders as any).migrateProvider({
 		id,
-		name:
-			targetKey === "main"
-				? `Local GPT ${provider}`
-				: `Local GPT ${provider} embeddings`,
+		name: `Local GPT ${provider}`,
 		apiKey: providerConfig.apiKey,
 		url: providerConfig.url,
 		type,
@@ -295,10 +274,6 @@ function migrateToVersion8(settings: LocalGPTSettings): boolean {
 	if (settings._version && settings._version >= 8) {
 		return false;
 	}
-
-	(settings as any).defaults = (settings as any).defaults || {};
-	(settings as any).defaults.contextLimit =
-		(settings as any).defaults.contextLimit || "local";
 
 	settings._version = 8;
 	return true;
@@ -373,7 +348,6 @@ function migrateToVersion11(settings: LocalGPTSettings): boolean {
 		return false;
 	}
 
-	normalizeCreativityForLegacy(settings);
 	settings._version = 11;
 	return true;
 }

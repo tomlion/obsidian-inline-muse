@@ -21,9 +21,21 @@ interface ParsedSseEvent {
 	data: string;
 }
 
-function hasNodeRequire(): boolean {
-	if (typeof require === "function") return true;
-	return typeof (globalThis as { require?: unknown }).require === "function";
+function hasDesktopNodeRuntime(): boolean {
+	try {
+		const req =
+			typeof require === "function"
+				? require
+				: (globalThis as { require?: NodeRequire }).require;
+		if (typeof req !== "function") return false;
+		const cp = req("child_process") as { spawn?: unknown } | undefined;
+		const os = req("os") as { homedir?: unknown } | undefined;
+		return (
+			typeof cp?.spawn === "function" && typeof os?.homedir === "function"
+		);
+	} catch {
+		return false;
+	}
 }
 
 export function isMobileEnvironment(): boolean {
@@ -35,7 +47,7 @@ export function isMobileEnvironment(): boolean {
 	) {
 		return true;
 	}
-	return !hasNodeRequire();
+	return !hasDesktopNodeRuntime();
 }
 
 export function hasConfiguredRemoteBridge(

@@ -631,7 +631,8 @@ function isLocalCliUnavailableError(error: unknown): boolean {
 	return (
 		code === "ENOENT" ||
 		msg.includes("ENOENT") ||
-		msg.includes("require Obsidian Desktop")
+		msg.includes("require Obsidian Desktop") ||
+		msg.includes("cannot run local CLI")
 	);
 }
 

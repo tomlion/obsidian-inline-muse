@@ -73,17 +73,18 @@ function getNodeRequire(): NodeRequire | null {
 
 function loadDesktopModules() {
 	const req = getNodeRequire();
-	if (!req) {
+	const cp = req?.("child_process") as
+		| typeof import("child_process")
+		| undefined;
+	const fs = req?.("fs") as typeof import("fs") | undefined;
+	const os = req?.("os") as typeof import("os") | undefined;
+	const path = req?.("path") as typeof import("path") | undefined;
+	if (!cp?.spawn || !fs?.existsSync || !os?.homedir || !path?.join) {
 		throw new Error(
-			"Headless CLI subscription providers require Obsidian Desktop.",
+			"Mobile Obsidian cannot run local CLI directly. Configure Remote Bridge (Tailscale HTTPS URL & Token) in Settings → Inline Muse → Remote Bridge.",
 		);
 	}
-	return {
-		cp: req("child_process") as typeof import("child_process"),
-		fs: req("fs") as typeof import("fs"),
-		os: req("os") as typeof import("os"),
-		path: req("path") as typeof import("path"),
-	};
+	return { cp, fs, os, path };
 }
 
 function buildAugmentedPath(

@@ -26,6 +26,7 @@ function registerDiscussSelectionCommand(plugin: LocalGPT) {
 	plugin.addCommand({
 		id: "discuss-selection",
 		name: I18n.t("commands.discussSelection"),
+		icon: "sparkles",
 		hotkeys: [{ modifiers: ["Mod"], key: "j" }],
 		editorCallback: (editor: Editor) => {
 			void openDiscussionForEditor(plugin, editor, "read");
@@ -34,6 +35,7 @@ function registerDiscussSelectionCommand(plugin: LocalGPT) {
 	plugin.addCommand({
 		id: "discuss-selection-chat",
 		name: I18n.t("commands.discussSelectionChat"),
+		icon: "message-circle",
 		hotkeys: [{ modifiers: ["Mod", "Shift"], key: "j" }],
 		editorCallback: (editor: Editor) => {
 			void openDiscussionForEditor(plugin, editor, "off");
@@ -45,6 +47,7 @@ function registerContextMenuCommand(plugin: LocalGPT) {
 	plugin.addCommand({
 		id: "context-menu",
 		name: I18n.t("commands.showContextMenu"),
+		icon: "list",
 		editorCallback: async (editor: Editor) => {
 			// @ts-expect-error, not typed
 			const editorView = editor.cm;
@@ -98,6 +101,7 @@ function registerActionPaletteCommand(plugin: LocalGPT) {
 	plugin.addCommand({
 		id: "local-gpt-action-palette",
 		name: I18n.t("commands.actionPalette.name"),
+		icon: "wand-2",
 		editorCallback: async (editor: Editor) => {
 			// @ts-expect-error, not typed
 			const editorView = editor.cm;
